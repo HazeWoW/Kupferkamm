@@ -311,7 +311,7 @@ const Spiel = (() => {
   /* ---------- Erfahrung ---------- */
   function ep(o, n, name) {
     o.ep += n * V.epFaktor; let b;
-    while (o.ep >= (b = epBedarf(o.lvl))) { o.ep -= b; o.lvl++; melden('stufe', name + ' ist jetzt Stufe ' + o.lvl); }
+    while (o.ep >= (b = epBedarf(o.lvl))) { o.ep -= b; o.lvl++; melden('stufe', name + ': Erfahrung ' + o.lvl); }
   }
   function detailsPruefen() {
     const p = fortschritt();

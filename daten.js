@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.6';
+const VERSION = '1.2.7';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -36,7 +36,7 @@ const STANDARD_INFO = [
   ['Wirtschaft', [['preisFaktor','Verkaufspreise ×'],['kostenFaktor','Kosten ×'],['handelPlus','Aufschlag Handelsbahn (%)'],['lagerBasis','Lagerplatz am Anfang'],['haldeZuege','Erzhalde (volle Züge)'],['epFaktor','Erfahrung ×']]],
   ['Tempo', [['foerderFaktor','Förderung ×'],['fabrikFaktor','Fabriken ×'],['bahnFaktor','Bahnen ×'],['forschungFaktor','Forschungsdauer ×']]],
   ['Dampf', [['minDruck','Mindesttempo ohne Dampf (%)'],['handDampf','Dampf ohne Kohle']]],
-  ['Automaten', [['autoStart','Minuten je Einkauf, Stufe 1'],['autoEnde','Minuten je Einkauf, Stufe 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoMax','Automaten höchstens']]],
+  ['Automaten', [['autoStart','Minuten je Einkauf, Erfahrung 1'],['autoEnde','Minuten je Einkauf, Erfahrung 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoMax','Automaten höchstens']]],
   ['Stadt und Tal', [['stadtMin','Stadtbahn-Bonus am Anfang (%)'],['stadtMax','Stadtbahn-Bonus höchstens (%)'],['maxLeute','Leute im Tal höchstens']]],
   ['Offline', [['offlineStd','Höchstens (Stunden)'],['offlineProzent','Ertrag (%)']]],
   ['Tag und Nacht', [['tagAb','Hell ab (Uhr)'],['nachtAb','Dunkel ab (Uhr)']]]
