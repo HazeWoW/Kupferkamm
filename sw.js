@@ -1,5 +1,5 @@
 /* Offline-Speicher: erst das Netz fragen, sonst die gespeicherte Fassung */
-const C = 'kupferkamm-1.2.1', D = ['./', 'index.html', 'stil.css', 'daten.js', 'spiel.js', 'welt.js', 'oberflaeche.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const C = 'kupferkamm-1.2.2', D = ['./', 'index.html', 'stil.css', 'daten.js', 'spiel.js', 'welt.js', 'oberflaeche.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(D)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('kupferkamm-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;

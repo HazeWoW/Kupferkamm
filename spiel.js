@@ -12,7 +12,7 @@ const Spiel = (() => {
     st: Object.fromEntries(Object.keys(STOLLEN).map(k => [k, { leute: 1, bohrer: 0, bunker: 0, ep: 0, lvl: 1, vorrat: 0 }])),
     li: Object.fromEntries(Object.keys(LINIEN).map(k => [k, { lok: 0, wag: 2, gr: 0, lade: 0, zuege: 1, phase: 0, ladung: [{}], ep: 0, lvl: 1, fahrten: 0 }])),
     re: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, { aktiv: true, p: 0, ep: 0, lvl: 1, n: 0, bank: {} }])),
-    ge: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 0])),
+    ge: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 0])), last: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 100])),
     stat: { start: Date.now(), kr: 0, erz: 0, fahrten: 0, gebaut: 0, forschungen: 0 }, chronik: [], t: Date.now(), prestige: {}
   });
 
@@ -51,6 +51,19 @@ const Spiel = (() => {
   // Stadtbahn: bringt Arbeiter, je besser ausgebaut, desto schneller alle Fabriken
   const stadtBonus = () => { if (!liFrei('stadt')) return 0; const x = s.li.stadt, p = Math.min(1, (x.lok + x.gr + x.lade + (x.wag - 2) * 2 + (x.zuege - 1) * 5) / 45); return (V.stadtMin + (Math.max(V.stadtMin, V.stadtMax) - V.stadtMin) * p) / 100; };
   const dampfBedarf = k => REZEPTE[k].d * Math.pow(fabrikTempo(k), .75) * Math.pow(.94, rang('d_isol'));
+  /* Auslastung: Regler je Fabrik, 100 = volle Kraft. tag = wie oft die Fertigung zuletzt wirklich lief (0..1) */
+  const last = k => (s.last[REZEPTE[k].g] ?? 100) / 100, laeuft = k => reFrei(k) && s.re[k].aktiv && last(k) > 0;
+  const dampfVoll = g => { let n = 0; for (const k in REZEPTE) if (REZEPTE[k].g === g && reFrei(k) && s.re[k].aktiv) n += dampfBedarf(k) * (s.re[k].tag ?? 1); return n; };   // Bedarf bei 100 %
+  const dampfVon = g => dampfVoll(g) * (s.last[g] ?? 100) / 100;
+  const dampfSumme = f => { let n = 0; for (const g in GEBAEUDE) if (geFrei(g)) n += f(g); return n; };
+  const dampfDa = () => druck.kohleFehlt || druck.wasserFehlt ? druck.dampf : (druck.max || druck.dampf);
+  // Stellt alle Regler im gleichen Verhältnis so ein, dass der Dampf reicht. Abgeschaltete Fabriken bleiben aus.
+  function anDampf() {
+    const G = Object.keys(GEBAEUDE).filter(g => geFrei(g) && s.last[g] > 0), da = dampfDa(), alt = { ...s.last }; if (!G.length) return;
+    const bei = t => { for (const g of G) s.last[g] = Math.max(5, Math.min(100, Math.floor(alt[g] * t / 5 + 1e-6) * 5)); return dampfSumme(dampfVon) <= da + 1e-6; };
+    let a = 0, b = 25; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (bei(m)) a = m; else b = m; } bei(a);
+    for (const g of G.slice().sort((x, y) => s.last[x] / alt[x] - s.last[y] / alt[y])) if (s.last[g] < 100) { s.last[g] += 5; if (dampfSumme(dampfVon) > da + 1e-6) s.last[g] -= 5; }
+  }
   const kesselDampf = () => liFrei('kohle') ? 9 * (s.kessel + 1) * Math.pow(1.2, Math.floor(s.kessel / 10)) * (1 + .12 * rang('d_druck')) : 0;
   const plaetze = () => 1 + (rang('l_platz2') ? 1 : 0) + (rang('l_platz3') ? 1 : 0);
   const fortschritt = () => {
@@ -160,7 +173,7 @@ const Spiel = (() => {
     const r = [['', 'Keine Aufgabe'], ['berg', 'Bergwerk ausbauen']];
     for (const k in LINIEN) if (liFrei(k)) r.push(['li.' + k, LINIEN[k].n + ' ausbauen']);
     for (const k in GEBAEUDE) if (geFrei(k)) r.push(['ge.' + k, GEBAEUDE[k].n + ' ausbauen']);
-    if (liFrei('kohle')) r.push(['kessel', 'Kessel ausbauen, wenn der Druck sinkt']);
+    if (liFrei('kohle')) r.push(['kessel', 'Kessel ausbauen, wenn Dampf fehlt']);
     r.push(['lager', 'Lager vergrößern']); if (rang('s_stadt')) r.push(['stadt', 'Arbeiterstadt ausbauen']); r.push(['fo', 'Vorgemerkte Forschung starten']); return r;
   }
   function autoKeys(a) {
@@ -174,7 +187,7 @@ const Spiel = (() => {
   // Sucht den günstigsten Ausbau. key = kann jetzt gekauft werden, ziel = darauf wird gespart, warum = Text fürs Menü
   function autoSuche(A) {
     if (!A.aufgabe) return { warum: 'Wartet auf eine Aufgabe' };
-    if (A.aufgabe === 'kessel' && druck.wert >= .995) return { warum: 'Der Druck reicht gerade' };
+    if (A.aufgabe === 'kessel' && druck.wert >= .995 && dampfSumme(dampfVoll) <= dampfDa()) return { warum: 'Der Dampf reicht für alle Fabriken bei 100 %' };
     const pn = {}; for (const p of s.pins) { const a = ausbau(p); if (!a.fertig) for (const w in a.w) pn[w] = (pn[w] || 0) + a.w[w]; }
     let best = null, erst = null, sperre = ''; const keys = autoKeys(A.aufgabe);
     if (!keys.length) return { warum: A.aufgabe === 'fo' ? 'Merke unter Forschung etwas vor' : 'Hier gibt es nichts zu tun' };
@@ -204,6 +217,7 @@ const Spiel = (() => {
   function werkGrund(w) {          // warum die Fabrik ein Erz nicht schneller verarbeitet
     const k = Object.keys(REZEPTE).find(k => reFrei(k) && REZEPTE[k].e[w]); if (!k) return ''; const r = s.re[k], g = GEBAEUDE[REZEPTE[k].g].n;
     if (!r.aktiv) return `Fertigung von ${WAREN[k].n} ist aus`;
+    if (last(k) < 1) return last(k) ? `${g} ist auf ${Math.round(last(k) * 100)} % gedrosselt` : `${g} ist abgeschaltet`;
     if (druck.wert < .995) return 'zu wenig Dampf für die Fabriken';
     if (r.fehlt && r.fehlt !== w) return `${WAREN[k].n} wartet auf ${WAREN[r.fehlt].n}`;
     return g + ' ausbauen';
@@ -227,8 +241,8 @@ const Spiel = (() => {
     let n = mess.jetzt[k] || 0, t = mess.zeit; for (const [z, o] of mess.b) { n += o[k] || 0; t += z; }
     const soll = fabrikTempo(k) / rezZeit(k) * 60, ist = t > 0 ? Math.min(soll, n / t * 60) : 0, r = s.re[k]; let reicht = Infinity;
     for (const w in REZEPTE[k].e) reicht = Math.min(reicht, (Math.max(0, menge(w) - vorgemerkt(w)) + (r.bank[w] || 0)) / REZEPTE[k].e[w]);
-    const kn = mess.knapp[k]; let knapp = ''; if (r.aktiv && ist < soll * .95) knapp = r.fehlt ? WAREN[r.fehlt].n : druck.wert < .995 ? 'Dampf' : kn && simUhr - kn[1] < 60 ? WAREN[kn[0]].n : '';
-    return { ist, soll, reicht: Math.floor(reicht + 1e-6), knapp, sperre: r.fehlt && vorgemerkt(r.fehlt) > 0 };
+    const kn = mess.knapp[k]; let knapp = ''; if (laeuft(k) && ist < soll * last(k) * .95) knapp = r.fehlt ? WAREN[r.fehlt].n : druck.wert < .995 ? 'Dampf' : kn && simUhr - kn[1] < 60 ? WAREN[kn[0]].n : '';
+    return { ist, soll, reicht: Math.floor(reicht + 1e-6), knapp, last: Math.round(last(k) * 100), sperre: r.fehlt && vorgemerkt(r.fehlt) > 0 };
   }
 
   /* ---------- Erfahrung ---------- */
@@ -282,7 +296,7 @@ const Spiel = (() => {
       }
     }
     // Dampf
-    let bed = 0; for (const k in REZEPTE) if (s.re[k].an) bed += dampfBedarf(k);
+    let bed = 0; for (const k in REZEPTE) if (s.re[k].an) bed += dampfBedarf(k) * last(k);
     let dampf = V.handDampf; druck.kohleFehlt = druck.wasserFehlt = false;
     if (liFrei('kohle')) {
       const soll = Math.max(0, bed - dampf), kd = kesselDampf(), w = liFrei('wasser');
@@ -296,7 +310,7 @@ const Spiel = (() => {
     // Fabriken
     // Material gerecht auf die Werkbänke verteilen, damit keine Fertigung einer anderen alles wegnimmt
     const wunsch = {};
-    for (const k in REZEPTE) if (reFrei(k) && s.re[k].aktiv) for (const w in REZEPTE[k].e) {
+    for (const k in REZEPTE) if (laeuft(k)) for (const w in REZEPTE[k].e) {
       const e = REZEPTE[k].e[w], soll = e * Math.max(2, Math.ceil(dt * fabrikTempo(k) / rezZeit(k)) + 1), f = soll - (s.re[k].bank[w] || 0);
       if (f > 0) (wunsch[w] = wunsch[w] || []).push([k, f]);
     }
@@ -307,10 +321,10 @@ const Spiel = (() => {
     }
     for (const k in REZEPTE) if (reFrei(k)) {
       const r = s.re[k], d = REZEPTE[k]; let n = Infinity; r.fehlt = null; r.an = false;
-      if (!r.aktiv) { for (const w in r.bank) { s.lager[w] = menge(w) + r.bank[w]; } r.bank = {}; continue; }
+      if (!laeuft(k)) { r.tag = 1; for (const w in r.bank) { s.lager[w] = menge(w) + r.bank[w]; } r.bank = {}; continue; }
       for (const w in d.e) { const m = Math.floor((r.bank[w] || 0) / d.e[w] + 1e-6); if (m < n) { n = m; if (m < 1) r.fehlt = w; } }
-      r.an = n >= 1; if (!r.an) { mess.knapp[k] = [r.fehlt, simUhr]; continue; } const p0 = r.p;
-      r.p += dt * pf * fabrikTempo(k) / rezZeit(k);
+      r.an = n >= 1; r.tag = (r.tag ?? 1) + ((r.an ? 1 : 0) - (r.tag ?? 1)) * (1 - Math.exp(-dt / 20)); if (!r.an) { mess.knapp[k] = [r.fehlt, simUhr]; continue; } const p0 = r.p;
+      r.p += dt * pf * last(k) * fabrikTempo(k) / rezZeit(k);
       const m = Math.min(Math.floor(r.p), n, Math.max(0, Math.floor(K - menge(k))));
       if (m > 0) { for (const w in d.e) r.bank[w] = Math.max(0, r.bank[w] - m * d.e[w]); s.lager[k] = menge(k) + m; r.p = Math.min(r.p - m, 1); r.n += m; s.stat.gebaut += m; ep(r, m * d.t, WAREN[k].n + '-Fertigung'); }
       else r.p = Math.min(r.p, 1);
@@ -351,6 +365,7 @@ const Spiel = (() => {
   /* ---------- Laden und Sichern ---------- */
   function laden(o) { const n = neu(); if (o && o.v) {
       for (const k in n) if (o[k] !== undefined) n[k] = (typeof n[k] === 'object' && !Array.isArray(n[k]) && ['st', 'li', 're'].includes(k)) ? Object.fromEntries(Object.keys(n[k]).map(x => [x, { ...n[k][x], ...(o[k][x] || {}) }])) : (['ge', 'stat'].includes(k) ? { ...n[k], ...o[k] } : o[k]);
+      n.last = { ...neu().last, ...n.last };
       n.stadt = { ...neu().stadt, ...n.stadt };
       n.pins = n.pins.filter(p => { const [a, b] = p.split('.'); return a !== 'fo' || FORSCHUNG[b]; }); n.details = Math.min(n.details, DETAILS.length); n.laufend = n.laufend.filter(x => FORSCHUNG[x.id]);
       for (const k in n.li) while (n.li[k].ladung.length < n.li[k].zuege) n.li[k].ladung.push({}); }
@@ -368,7 +383,7 @@ const Spiel = (() => {
   function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
     return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
 
-  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, dampfVoll, dampfVon, dampfSumme, dampfDa, anDampf, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
     set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
     werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
 })();

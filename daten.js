@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
