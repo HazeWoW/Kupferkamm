@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -19,7 +19,13 @@ const STANDARD = {
   offlineStd: 24,        // so viele Stunden wird offline produziert
   offlineProzent: 100,   // Ertrag offline
   handelPlus: 25,        // Aufschlag der Handelsbahn in Prozent
-  maxLeute: 60,          // so viele Leute laufen höchstens im Tal
+  autoStart: 10,         // Automaten: Minuten je Einkauf auf Stufe 1
+  autoEnde: 1,           // Automaten: Minuten je Einkauf ab Stufe 50
+  autoOffen: 50,         // Automaten: um so viel Prozent langsamer, wenn das Spiel offen ist
+  autoMax: 6,            // so viele Automaten höchstens
+  stadtMin: 5,           // Stadtbahn: Bonus am Anfang in Prozent
+  stadtMax: 25,          // Stadtbahn: Bonus voll ausgebaut in Prozent
+  maxLeute: 100,         // so viele Leute laufen höchstens im Tal
   tagAb: 7,              // Uhrzeit, ab der es hell ist
   nachtAb: 19            // Uhrzeit, ab der es dunkel ist
 };
@@ -29,7 +35,8 @@ const STANDARD_INFO = [
   ['Wirtschaft', [['preisFaktor','Verkaufspreise ×'],['kostenFaktor','Kosten ×'],['handelPlus','Aufschlag Handelsbahn (%)'],['lagerBasis','Lagerplatz am Anfang'],['epFaktor','Erfahrung ×']]],
   ['Tempo', [['foerderFaktor','Förderung ×'],['fabrikFaktor','Fabriken ×'],['bahnFaktor','Bahnen ×'],['forschungFaktor','Forschungsdauer ×']]],
   ['Dampf', [['minDruck','Mindesttempo ohne Dampf (%)'],['handDampf','Dampf ohne Kohle']]],
-  ['Tal', [['maxLeute','Leute im Tal höchstens']]],
+  ['Automaten', [['autoStart','Minuten je Einkauf, Stufe 1'],['autoEnde','Minuten je Einkauf, Stufe 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoMax','Automaten höchstens']]],
+  ['Stadt und Tal', [['stadtMin','Stadtbahn-Bonus am Anfang (%)'],['stadtMax','Stadtbahn-Bonus höchstens (%)'],['maxLeute','Leute im Tal höchstens']]],
   ['Offline', [['offlineStd','Höchstens (Stunden)'],['offlineProzent','Ertrag (%)']]],
   ['Tag und Nacht', [['tagAb','Hell ab (Uhr)'],['nachtAb','Dunkel ab (Uhr)']]]
 ];
@@ -62,7 +69,8 @@ const LINIEN = {
   kohle:{n:'Kohlebahn',k:600,v:4.6,fo:'s_kohle',von:'Kohlegrube',nach:'Kesselhaus',f:'#4d5a55'},
   wasser:{n:'Wasserbahn',k:6000,v:4.6,fo:'s_wasser',von:'Bergsee',nach:'Kesselhaus',f:'#2f6f80'},
   handel:{n:'Handelsbahn',k:1800,v:5,fo:'s_handel',von:'Lager',nach:'Ferne Märkte',f:'#3c4f78'},
-  gipfel:{n:'Gipfelbahn',k:14000,v:3.6,fo:'s_gipfel',von:'Obere Stollen',nach:'Fabrik',f:'#3f7a5e'}
+  gipfel:{n:'Gipfelbahn',k:14000,v:3.6,fo:'s_gipfel',von:'Obere Stollen',nach:'Fabrik',f:'#3f7a5e'},
+  stadt:{n:'Stadtbahn',k:4000,v:4.4,fo:'s_stadtbahn',von:'Arbeiterstadt',nach:'Fabriktor',f:'#8a3f4a'}
 };
 const GEBAEUDE = {
   schmelz:{n:'Schmelzhütte',k:25,mat:'eisenbarren',kurz:'Barren'},
@@ -90,6 +98,13 @@ const REZEPTE = {
   dampfmaschine:{g:'halle',e:{kolben:6,manometer:3,ventil:4,zahnrad:10},t:180,d:14,fo:'f_dampfm'}
 };
 
+/* Arbeiterstadt: k = Grundpreis, f = Steigerung, max = Ausbauten, w = Material [Ware, Menge, Steigerung, ab Ausbau] */
+const STADT = {
+  haus:{n:'Wohnhaus bauen',t:'Häuser',k:2500,f:1.42,max:24,w:[['eisenbarren',20,1.2,0],['glas',10,1.18,10]]},
+  strasse:{n:'Straßen ausbauen',t:'Straßen',k:2000,f:1.95,max:12,w:[['kupferbarren',15,1.35,0],['rohr',20,1.3,5]]},
+  markt:{n:'Marktplatz ausbauen',t:'Marktplatz',k:4000,f:2.1,max:10,w:[['kupferbarren',25,1.4,0],['messing',20,1.35,4]]},
+  rathaus:{n:'Rathaus ausbauen',t:'Rathaus',k:15000,f:2.7,max:8,w:[['zahnrad',40,1.5,0],['messing',50,1.45,3],['uhr',10,1.5,6]]}
+};
 /* m = Minuten, r = höchster Rang (0 = endlos), v = Voraussetzung */
 const FORSCHUNG = {
   b_kupfer:{k:'Berg',n:'Kupferader',t:'Zweiter Stollen mit Kupfererz, dazu Kupferbarren',m:4,kr:120,w:{eisenbarren:10}},
@@ -124,12 +139,17 @@ const FORSCHUNG = {
   d_isol:{k:'Dampf',n:'Isolierte Leitungen',t:'−6 % Dampfbedarf',m:90,kr:23000,w:{rohr:30},r:6,v:['s_kohle']},
   d_druck:{k:'Dampf',n:'Hochdruckkessel',t:'+12 % Kesseldampf',m:120,kr:47000,w:{rohr:40,zahnrad:40},r:8,v:['s_kohle']},
 
+  s_stadt:{k:'Stadt',n:'Arbeiterstadt',t:'Vorne im Tal entsteht Platz für Häuser, Markt und Rathaus',m:60,kr:9000,w:{eisenbarren:80,kupferbarren:40},v:['s_kohle']},
+  s_stadtbahn:{k:'Stadt',n:'Stadtbahn',t:'Bringt Arbeiter zum Fabriktor und macht alle Fabriken schneller',m:120,kr:40000,w:{zahnrad:60,rohr:50},v:['s_stadt']},
+  w_auto:{k:'Automaten',n:'Automatenwerkstatt',t:'Baut mechanische Helfer, die Ausbauten für dich kaufen',m:180,kr:80000,w:{kolben:30,zahnrad:120},v:['f_halle']},
+  a_platz:{k:'Automaten',n:'Weiterer Automat',t:'Platz für einen Automaten mehr',m:240,kr:250000,w:{kolben:60,messing:60},r:5,v:['w_auto','b_zink']},
+
   l_methode:{k:'Sternwarte',n:'Rechenmaschine',t:'−5 % Forschungsdauer',m:90,kr:13000,w:{zahnrad:40},r:6,v:['f_zahnrad']},
   l_platz2:{k:'Sternwarte',n:'Zweites Zeichenbrett',t:'Zwei Forschungen gleichzeitig',m:300,kr:190000,w:{zahnrad:80,rohr:40},v:['s_kohle']},
   l_platz3:{k:'Sternwarte',n:'Drittes Zeichenbrett',t:'Drei Forschungen gleichzeitig',m:1200,kr:24000000,w:{manometer:30,glas:100},v:['l_platz2','f_mano']},
   l_endlos:{k:'Sternwarte',n:'Feinschliff',t:'+2 % auf Förderung, Fabriken und Preise, ohne Obergrenze',m:480,kr:67000000,w:{uhr:30,ventil:120},r:0,v:['f_uhr']}
 };
-const FO_KAT = ['Strecken','Berg','Fabrik','Dampf','Sternwarte'];
+const FO_KAT = ['Strecken','Berg','Fabrik','Dampf','Stadt','Automaten','Sternwarte'];
 
 /* Kleine Dinge, die im Tal dazukommen. p = Bauart, x/z = Ort, ry = Drehung */
 const DETAILS = [
