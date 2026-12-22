@@ -7,7 +7,7 @@ const Spiel = (() => {
   const einnahmen = []; let einPuffer = 0, einZeit = 0;
 
   const neu = () => ({
-    v: 1, kr: 15, lager: { eisenbarren: 6 }, reserve: {}, pins: [], kessel: 0, lagerLvl: 0, fo: {}, laufend: [], details: 0,
+    v: 1, kr: 15, lager: { eisenbarren: 6 }, reserve: {}, pins: [], kessel: 0, lagerLvl: 0, fo: {}, laufend: [], details: 0, handel: {}, rampe: {},
     st: Object.fromEntries(Object.keys(STOLLEN).map(k => [k, { leute: 1, bohrer: 0, bunker: 0, ep: 0, lvl: 1, vorrat: 0 }])),
     li: Object.fromEntries(Object.keys(LINIEN).map(k => [k, { lok: 0, wag: 2, gr: 0, lade: 0, zuege: 1, phase: 0, ladung: [{}], ep: 0, lvl: 1, fahrten: 0 }])),
     re: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, { aktiv: true, p: 0, ep: 0, lvl: 1, n: 0, bank: {} }])),
@@ -28,13 +28,15 @@ const Spiel = (() => {
   const preis = w => (vPreis[w] ?? WAREN[w].preis ?? 0) * V.preisFaktor * (1 + .06 * rang('f_handel')) * endlos();
   const rezZeit = k => vZeit[k] ?? REZEPTE[k].t;
 
+  // Zink und Quarz wechseln zur Gipfelbahn, sobald sie fährt
+  const liVon = k => STOLLEN[k].li === 'erz' && (k === 'zink' || k === 'quarz') && liFrei('gipfel') ? 'gipfel' : STOLLEN[k].li;
   const foerder = k => { const d = STOLLEN[k], a = s.st[k];
     return d.rate * a.leute * stufe10(a.bohrer) * (1 + .01 * (a.lvl - 1)) * (1 + .1 * rang('b_spreng')) * endlos() * V.foerderFaktor; };
-  const bunkerKap = k => Math.floor(40 * Math.pow(1.4, s.st[k].bunker) * (1 + .5 * rang('b_bunker')) * (STOLLEN[k].li === 'erz' ? 1 : 1.5));
+  const bunkerKap = k => Math.floor(40 * Math.pow(1.4, s.st[k].bunker) * (1 + .5 * rang('b_bunker')) * (k === 'kohle' || k === 'wasser' ? 1.5 : 1));
   const maxWag = () => 4 + 2 * rang('s_waggon');
   const maxZug = () => 1 + (rang('s_ausweich') ? 1 : 0) + (rang('s_block') ? 1 : 0);
   const zugKap = k => Math.floor(s.li[k].wag * 6 * Math.pow(1.18, s.li[k].gr) * (1 + .01 * (s.li[k].lvl - 1)));
-  let LAENGE = { erz: { ab: 150, zurueck: 45 }, kohle: { ab: 70, zurueck: 290 }, wasser: { ab: 95, zurueck: 150 } };
+  let LAENGE = { erz: { ab: 150, zurueck: 45 }, kohle: { ab: 70, zurueck: 290 }, wasser: { ab: 95, zurueck: 150 }, handel: { ab: 190, zurueck: 190 }, gipfel: { ab: 75, zurueck: 105 } };
   const tempo = k => LINIEN[k].v * (1 + .05 * s.li[k].lok) * (1 + .003 * (s.li[k].lvl - 1)) * (1 + .08 * rang('s_lager')) * V.bahnFaktor;
   const ladezeit = k => 9 * Math.pow(.94, s.li[k].lade);
   function fahrplan(k) {           // Abschnitte einer Runde als Anteile 0..1
@@ -118,7 +120,27 @@ const Spiel = (() => {
   
   const ruecklage = (w, pn = vorgemerkt(w)) => Math.min(kap(), Math.max(Math.floor(kap() * (s.reserve[w] ?? .1)), pn));
 
-  function verkaufen(w, n) { n = Math.min(n, menge(w)); if (n <= 0) return 0; const k = n * preis(w); s.lager[w] -= n; s.kr += k; s.stat.kr += k; einPuffer += k; return k; }
+  /* ---------- Handelsbahn: Überschuss wartet auf der Rampe, wertvolle Ware zuerst ---------- */
+  const WERT = Object.keys(WAREN).filter(w => WAREN[w].preis).sort((a, b) => WAREN[b].preis - WAREN[a].preis);
+  const faehrtMit = w => liFrei('handel') && s.handel[w] !== false;
+  const rampeKap = () => zugKap('handel') * s.li.handel.zuege, rampeVoll = () => { let n = 0; for (const w in s.rampe) n += s.rampe[w]; return n; };
+  const gutschrift = k => { s.kr += k; s.stat.kr += k; einPuffer += k; };
+  function aufRampe(w, n) {
+    s.lager[w] -= n; let frei = rampeKap() - rampeVoll();
+    for (let i = WERT.length - 1; i >= 0 && frei < n; i--) { const x = WERT[i]; if (x === w) break; const m = Math.min(n - frei, s.rampe[x] || 0); if (m > 0) { s.rampe[x] -= m; frei += m; gutschrift(m * preis(x)); } }
+    const m = Math.max(0, Math.min(n, frei)); s.rampe[w] = (s.rampe[w] || 0) + m; if (n > m) gutschrift((n - m) * preis(w));
+  }
+  /* ---------- Vorschau Endausbau: eigener Stand, der echte bleibt unberührt ---------- */
+  let echt = null, merk = null;
+  function vorschau(an) {
+    if (!an) { if (!echt) return; s = echt; echt = null; melden = merk.m; einnahmen.splice(0, 99, ...merk.e); einPuffer = merk.p; return; }
+    if (echt) return; echt = s; merk = { m: melden, e: einnahmen.slice(), p: einPuffer }; melden = () => {};
+    s = neu(); for (const k in FORSCHUNG) s.fo[k] = FORSCHUNG[k].r || 1; s.details = DETAILS.length; s.kessel = s.lagerLvl = 40; s.kr = 1e9;
+    for (const k in s.st) Object.assign(s.st[k], { leute: 12, bohrer: 45, bunker: 20, lvl: 60 }); for (const k in s.ge) s.ge[k] = 80;
+    for (const k in s.li) Object.assign(s.li[k], { lok: 28, wag: k === 'gipfel' ? 8 : 12, gr: 8, lade: 6, zuege: 3, ladung: [{}, {}, {}], lvl: 60, phase: .1 });
+    for (const w in WAREN) s.lager[w] = kap() * .8; for (let i = 0; i < 400; i++) tick(1);
+  }
+  function verkaufen(w, n) { n = Math.min(n, menge(w)); if (n <= 0) return 0; const k = n * preis(w); s.lager[w] -= n; gutschrift(k); return k; }
 
   /* ---------- Erfahrung ---------- */
   function ep(o, n, name) {
@@ -141,13 +163,21 @@ const Spiel = (() => {
       const L = s.li[k], f = fahrplan(k), d = Math.min(.999, dt / f.T), ph0 = L.phase; L.phase = (ph0 + d) % 1;
       for (let i = 0; i < L.zuege; i++) {
         const p = (ph0 + i / L.zuege) % 1, trifft = x => (x > p && x <= p + d) || (x + 1 > p && x + 1 <= p + d);
-        const ord = [['l', f.a], ['e', f.c]].filter(x => trifft(x[1])).sort((x, y) => ((x[1] - p + 1) % 1) - ((y[1] - p + 1) % 1));
+        const ord = (k === 'handel' ? [['l', f.a], ['e', f.c], ['h', 1]] : [['l', f.a], ['e', f.c]]).filter(x => trifft(x[1])).sort((x, y) => ((x[1] - p + 1) % 1) - ((y[1] - p + 1) % 1));
         for (const [art] of ord) {
           const Z = L.ladung[i];
+          if (k === 'handel') {
+            L.geld = L.geld || [];
+            if (art === 'l') { let platz = zugKap(k); for (const w in Z) platz -= Z[w];
+              for (const w of WERT) { const n = Math.min(platz, Math.floor(s.rampe[w] || 0)); if (n > 0) { s.rampe[w] -= n; platz -= n; Z[w] = (Z[w] || 0) + n; } } }
+            else if (art === 'e') { let g = 0, n = 0; for (const w in Z) { g += Z[w] * preis(w) * (1 + V.handelPlus / 100); n += Z[w]; delete Z[w]; } L.geld[i] = (L.geld[i] || 0) + g; ep(L, n, LINIEN[k].n); }
+            else { const g = L.geld[i] || 0; L.geld[i] = 0; L.fahrten++; s.stat.fahrten++; if (g) { gutschrift(g); L.letzte = g; } }
+            continue;
+          }
           if (art === 'l') {
             let platz = zugKap(k); for (const w in Z) platz -= Z[w];
             // Zuerst das Erz laden, das in der Fabrik am knappsten ist
-            const q = Object.keys(STOLLEN).filter(x => STOLLEN[x].li === k && stFrei(x) && s.st[x].vorrat >= 1).sort((x, y) => menge(STOLLEN[x].w) / K - menge(STOLLEN[y].w) / K);
+            const q = Object.keys(STOLLEN).filter(x => stFrei(x) && liVon(x) === k && s.st[x].vorrat >= 1).sort((x, y) => menge(STOLLEN[x].w) / K - menge(STOLLEN[y].w) / K);
             const teil = q.length ? platz / q.length : 0;
             for (let r = 0; r < 2; r++) for (const x of q) { const n = Math.floor(Math.min(r ? platz : teil, platz, s.st[x].vorrat, Math.max(0, K - menge(STOLLEN[x].w) - (Z[STOLLEN[x].w] || 0)))); if (n > 0) { s.st[x].vorrat -= n; platz -= n; Z[STOLLEN[x].w] = (Z[STOLLEN[x].w] || 0) + n; } }
           } else {
@@ -193,7 +223,7 @@ const Spiel = (() => {
       else r.p = Math.min(r.p, 1);
     }
     // Verkauf ab Werk: alles über der Rücklage
-    for (const w in WAREN) if (WAREN[w].preis && menge(w) > 0) { const u = Math.floor(menge(w) - ruecklage(w, pn[w] || 0)); if (u > 0) verkaufen(w, u); }
+    for (const w of WERT) if (menge(w) > 0) { const u = Math.floor(menge(w) - ruecklage(w, pn[w] || 0)); if (u > 0) { if (faehrtMit(w)) aufRampe(w, u); else verkaufen(w, u); } }
     // Forschung
     for (const x of s.laufend) x.rest -= dt;
     forschungFertig();
@@ -241,7 +271,7 @@ const Spiel = (() => {
   function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
     return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
 
-  return { get s() { return s; }, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
     set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
     werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
 })();

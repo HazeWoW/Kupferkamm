@@ -52,3 +52,4 @@ details[open]>summary{border-radius:6px 6px 0 0;color:var(--messing)}details>.ka
 .chronik{padding:6px 12px 10px;font-size:13.5px}.chronik div{padding:4px 0}.chronik small{color:var(--matt);display:inline-block;width:92px}
 @media (min-width:760px){#blatt{left:auto;width:440px;right:0;height:auto;top:90px}#leiste{padding:4px 20%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body.demo #leiste,body.demo .kasse,body.demo #mano{display:none}

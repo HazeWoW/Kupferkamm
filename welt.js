@@ -48,7 +48,7 @@ const Welt = (() => {
     let h = (rausch(x * .11 + 9, z * .11) - .5) * .7;
     if (m > 0) h += BH * Math.pow(m, 1.12) * (.86 + .3 * rausch(x * .17, z * .17)) + Math.min(1, m * 6) * (rausch(x * .5, z * .5) - .5) * 2.6;
     const hg = (hx, hz, r, hh) => { const q = 1 - Math.hypot(x - hx, z - hz) / r; return q > 0 ? hh * q * q * (3 - 2 * q) * (.8 + .4 * rausch(x * .25, z * .25)) : 0; };
-    h += hg(-57, -22, 15, 11) + hg(-52, -50, 17, 8) + hg(52, -52, 18, 9) + hg(8, -62, 14, 5) + hg(60, 40, 11, 4) + hg(-60, 22, 9, 4);
+    h += hg(-57, -22, 15, 11) + hg(-52, -50, 17, 8) + hg(52, -52, 18, 9) + hg(8, -62, 14, 5) + hg(60, 40, 11, 4) + hg(-60, 22, 9, 4) + hg(-66, 62, 14, 17) + hg(66, 62, 14, 17);
     const s = 1 - Math.hypot((x - 48) / 13, (z + 8) / 15); if (s > 0) h -= Math.min(3, s * 9);
     return h;
   };
@@ -56,9 +56,11 @@ const Welt = (() => {
   const PUNKTE = {
     erz: [[-15, .7, 21.5], [-23, .7, 18], [-30, .7, 7], [-31.5, .7, -9], [-24, .7, -29], [-8, .7, -38], [10, .7, -38], [25, .7, -29], [32, .7, -10], [30.5, .7, 9], [23, .7, 23], [12, .7, 30], [2, .7, 30], [-6, .7, 26.5]],
     kohle: [[-49, .7, -19], [-51.5, .7, -4], [-51, .7, 16], [-46.5, .7, 34], [-43, .7, 44], [-39, .7, 56], [-26, .7, 63.5], [0, .7, 66], [26, .7, 64.5], [43, 1.2, 54], [51, 3.6, 36], [54, 6.4, 16], [54.5, 7, -8], [50, 6.6, -30], [36, 5.4, -47], [12, 3.6, -52], [-14, 2, -53], [-36, 1, -46], [-46, .7, -33]],
-    wasser: [[39, .7, 13], [43.5, .7, 25], [40, .7, 42], [30, .7, 55], [8, .7, 58.5], [-12, .7, 57.5], [-22, .7, 51], [-25.5, .7, 42], [-28, 1.5, 32], [-35, 3.8, 22], [-39.5, 6.6, 9], [-36.5, 8.4, -4], [-27, 9, -17], [-17, 9.2, -28], [-1, 9.4, -33], [16, 9.2, -28.5], [26, 8.8, -17], [32, 7.6, -7], [36.5, 4.4, 2]]
+    wasser: [[39, .7, 13], [43.5, .7, 25], [40, .7, 42], [30, .7, 55], [8, .7, 58.5], [-12, .7, 57.5], [-22, .7, 51], [-25.5, .7, 42], [-28, 1.5, 32], [-35, 3.8, 22], [-39.5, 6.6, 9], [-36.5, 8.4, -4], [-27, 9, -17], [-17, 9.2, -28], [-1, 9.4, -33], [16, 9.2, -28.5], [26, 8.8, -17], [32, 7.6, -7], [36.5, 4.4, 2]],
+    handel: [[22, 6, 61.2], [6, 6, 62.2], [-12, 6, 61.6], [-28, 6, 60.2], [-44, 6, 61.6], [-60, 6, 62], [-84, 6, 74], [-44, 6, 112], [0, 6, 118], [44, 6, 112], [84, 6, 74], [60, 6, 62], [46, 6, 61.8], [34, 6, 61]],
+    gipfel: [[-8.6, 24.6, -7], [-6.5, 23.2, .6], [-8.6, 19.4, 5.6], [-13.2, 15.2, 9], [-18.2, 11.4, 13], [-20.8, 8.6, 20], [-17, 6.7, 28.6], [-9, 6, 33], [2, 6, 33.8], [14, 6, 33.4], [22.4, 6.5, 29.6], [25.8, 7.3, 20], [24.2, 8.5, 9], [20.8, 10, -1], [17.2, 12.2, -9.8], [12.4, 14.9, -17.2], [4.4, 17.6, -20.6], [-4.8, 20.4, -18.6], [-9.4, 23, -13]]
   };
-  const STATION = { erz: [[-13, 21.5], [9, 30.5]], kohle: [[-49.2, -17], [-43, 44]], wasser: [[39.6, 15], [-25.3, 43]] };
+  const STATION = { erz: [[-13, 21.5], [9, 30.5]], kohle: [[-49.2, -17], [-43, 44]], wasser: [[39.6, 15], [-25.3, 43]], handel: [[20, 61.3], [0, 118]], gipfel: [[-8.4, -5.4], [4, 33.8]] };
   const BAHN = {};
   function strecke(pk) {
     const n = pk.length, q = []; for (let i = 0; i < n; i++) for (let j = 0; j < 30; j++) { const t = j / 30, a = pk[(i + n - 1) % n], b = pk[i], c = pk[(i + 1) % n], d = pk[(i + 2) % n];
@@ -72,9 +74,10 @@ const Welt = (() => {
   }
   const laengen = {};
   for (const k in PUNKTE) { const b = BAHN[k] = strecke(PUNKTE[k]); b.a = b.nah(...STATION[k][0]); b.b = b.nah(...STATION[k][1]); b.ab = (b.b - b.a + b.L) % b.L; laengen[k] = { ab: b.ab, zurueck: b.L - b.ab }; }
-  const alleP = Object.values(BAHN).flatMap(b => b.s.filter((_, i) => i % 3 === 0));
+  const alleP = Object.keys(BAHN).filter(k => k !== 'handel').map(k => BAHN[k]).flatMap(b => b.s.filter((_, i) => i % 3 === 0));
   function hoehe(x, z) { let h = roh(x, z), best = 1e9, y = 0; for (const p of alleP) { const d = (p[0] - x) * (p[0] - x) + (p[2] - z) * (p[2] - z); if (d < best && (p[1] < 1.4 || h > p[1] - .6)) { best = d; y = p[1]; } }
     best = Math.sqrt(best); if (best < 6) { const t = Math.max(0, Math.min(1, (best - 2.1) / 3.4)), s = t * t * (3 - 2 * t), ziel = y - .5; h = ziel + (h - ziel) * s; } return h; }
+  const draussen = p => Math.abs(p.x ?? p[0]) > 61.8 || (p.z ?? p[2]) > 70;   // hinter dem Tunnel
   const imBerg = (x, z) => Math.hypot(x - BX, z - BZ) < BR * 1.12;
 
   function gelaende() {
@@ -103,17 +106,19 @@ const Welt = (() => {
   }
 
   /* ---------- Gleise ---------- */
-  function gleis(b) {
+  function gleis(b, zahn) {
     const f = new Form(), n = b.N, hol = hex('#5a4030'), sch = hex('#767d80');
     for (let i = 0; i < n; i += 2) { const p = b.s[i], q = b.s[(i + 2) % n], dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, u = dz / l, v = -dx / l;
+      if (b === BAHN.handel && draussen(p)) continue;
       const s = (o, h, w) => [w[0] + u * o, w[1] + h, w[2] + v * o], hoch = p[1] - hoehe(p[0], p[2]) > 1.3;
       f.quad(s(-1.5, -.16, p), s(1.5, -.16, p), s(1.5, -.16, q), s(-1.5, -.16, q), hoch ? '#6d4c37' : '#74675a');
       if (hoch) for (const o of [-1.5, 1.5]) { f.quad(s(o, -.75, p), s(o, .5, p), s(o, .5, q), s(o, -.75, q), F.kupfer); }
       else for (const o of [-1.5, 1.5]) f.quad(s(o, -.16, p), s(o, -.16, q), s(o * 1.5, -.75, q), s(o * 1.5, -.75, p), '#695d50');
       f.an(p[0], p[1] - .16, p[2], Math.atan2(dx, dz)).box(0, 0, 0, 2.1, .12, .42, hol).an(0, 0, 0);
+      if (zahn) { f.quad(s(-.16, .02, p), s(.16, .02, p), s(.16, .02, q), s(-.16, .02, q), F.messing); f.an(p[0], p[1], p[2], Math.atan2(dx, dz)).box(0, 0, 0, .3, .22, .4, F.messing).an(0, 0, 0); }
       for (const o of [-.72, .72]) { f.quad(s(o - .07, .12, p), s(o + .07, .12, p), s(o + .07, .12, q), s(o - .07, .12, q), sch); f.quad(s(o + .07, -.1, p), s(o + .07, .12, p), s(o + .07, .12, q), s(o + .07, -.1, q), sch); }
     }
-    for (let i = 0; i < n; i += 9) { const p = b.s[i], q = b.s[(i + 1) % n], g = Math.max(roh(p[0], p[2]) < -1 ? -3 : hoehe(p[0], p[2]), -3); if (p[1] - g < 1.3) continue;
+    for (let i = 0; i < n; i += 9) { const p = b.s[i], q = b.s[(i + 1) % n]; if (b === BAHN.handel && draussen(p)) continue; const g = Math.max(roh(p[0], p[2]) < -1 ? -3 : hoehe(p[0], p[2]), -3); if (p[1] - g < 1.3) continue;
       if (Object.values(BAHN).some(o => o !== b && o.s.some(r => r[1] < p[1] - 1 && Math.hypot(r[0] - p[0], r[2] - p[2]) < 2.2))) continue;
       f.an(p[0], 0, p[2], Math.atan2(q[0] - p[0], q[2] - p[2])); const h = p[1] - g - .7;
       f.box(0, g, 0, 3, .7, 1.7, F.stein); for (const o of [-.95, .95]) f.box(o, g, 0, .5, h, .7, F.ziegel); f.box(0, g + h * .5, 0, 1.7, .3, .4, F.messing); f.box(0, g + h - .1, 0, 2.9, .5, 1.2, F.ziegel2); f.an(0, 0, 0); }
@@ -130,6 +135,7 @@ const Welt = (() => {
     return f; }
   function wagen(farbe, art) { const f = new Form(); f.box(0, .42, 0, 1.2, .25, 2.2, F.dunkel);
     if (art === 'tank') { f.zyl(0, 1.25, -1.02, .66, 2.04, farbe, { ax: 'z', n: 12 }); for (const z of [-.75, 0, .65]) f.zyl(0, 1.25, z, .7, .12, F.messing, { ax: 'z', n: 12 }); f.zyl(0, 1.85, 0, .25, .3, F.messing, { n: 8 }); }
+    else if (art === 'kasten') { f.box(0, .67, 0, 1.45, .9, 2.1, farbe).box(0, 1.57, 0, 1.6, .14, 2.25, F.messing).box(0, .9, 0, 1.5, .5, .7, F.leder); for (const z of [-.95, .95]) f.box(0, .67, z, 1.55, .95, .12, F.messing); }
     else { const c = hex(farbe); f.quad([-.55, .65, -.9], [.55, .65, -.9], [.8, 1.5, -1.05], [-.8, 1.5, -1.05], c).quad([-.55, .65, .9], [.55, .65, .9], [.8, 1.5, 1.05], [-.8, 1.5, 1.05], c).quad([-.55, .65, -.9], [-.55, .65, .9], [-.8, 1.5, 1.05], [-.8, 1.5, -1.05], c).quad([.55, .65, -.9], [.55, .65, .9], [.8, 1.5, 1.05], [.8, 1.5, -1.05], c).box(0, .62, 0, 1.1, .06, 1.8, F.dunkel);
       for (const z of [-1.03, 1.03]) f.box(0, 1.42, z, 1.65, .12, .1, F.messing); for (const x of [-.8, .8]) f.box(x, 1.42, 0, .1, .12, 2.1, F.messing); }
     for (const z of [-.7, .7]) for (const x of [-.72, .62]) f.zyl(x, .38, z, .36, .1, F.stahl, { ax: 'x', n: 10 }); return f; }
@@ -153,19 +159,28 @@ const Welt = (() => {
     warte: { x: 0, z: -8, r: 5, raeder: [], schlot: [] },
     kohle: { x: -54.5, z: -17, r: 6, raeder: [], schlot: [] }, wasser: { x: 40.5, z: 4, r: 6, raeder: [], schlot: [] }
   };
-  const rn = l => l >= 30 ? 4 : l >= 15 ? 3 : l >= 5 ? 2 : 1;
+  const rn = l => [5, 15, 30, 40, 50, 60, 72].filter(x => l >= x).length + 1;
+  // Anbauten ab Stufe 4: a = Breite, h = Höhe der Wand, c = Tiefe, dz = Versatz
+  function anbau(f, st, a, h, c, dz = 0) {
+    if (st >= 4) { for (const s of [-1, 1]) { const x = s * a * .36; f.zyl(x, h + 1, dz - c * .3, .75, 2.4, s > 0 ? F.kupfer : F.messing, { n: 10 }).kugel(x, h + 3.4, dz - c * .3, .75, F.messing, { halb: true }).zyl(x, h + 2.2, dz - c * .3, .82, .18, F.dunkel, { n: 10 }); } f.zyl(-a * .36, h + 2.7, dz - c * .3, .18, a * .72, F.kupfer, { ax: 'x', n: 7 }); }
+    if (st >= 5) { f.box(0, h * .92, dz + c * .5 + .55, a * .94, .16, 1.1, F.eisen).box(0, h * .92 + .85, dz + c * .5 + 1.05, a * .94, .1, .1, F.messing); for (let i = 0; i <= 5; i++) f.box((i / 5 - .5) * a * .92, h * .92, dz + c * .5 + 1.05, .1, .9, .1, F.messing); for (const s of [-1, 1]) f.box(s * a * .42, 0, dz + c * .5 + .95, .2, h * .92, .2, F.eisen); }
+    if (st >= 6) { const x = a * .22; f.box(x, h, dz - c * .05, a * .26, 4.4, c * .42, F.ziegel2).box(x, h + 4.4, dz - c * .05, a * .3, .25, c * .48, F.messing).kugel(x, h + 4.6, dz - c * .05, a * .13, F.patina, { halb: true, n: 10 }).zyl(x, h + 4.6 + a * .13, dz - c * .05, .07, 1.2, F.messing, { n: 5 }); for (const s of [-1, 1]) f.box(x + s * a * .06, h + 2.5, dz - c * .05 + c * .21, a * .07, 1.3, .12, F.fenster, 1); }
+    if (st >= 7) { const x = -a * .2; f.box(x, h + .6, dz, .4, 4.2, .4, F.eisen).an(x, h + 4.8, dz, .6).box(1.6, 0, 0, 5.4, .3, .35, F.messing).box(-1.6, -.4, 0, 1, .9, .9, F.eisen).zyl(3.8, -1.8, 0, .04, 1.8, F.dunkel, { n: 4 }).box(3.8, -2.4, 0, .8, .7, .8, F.holz2).an(0, 0, 0); }
+    if (st >= 8) { for (let i = 0; i < 3; i++) f.zyl(a * (.05 + i * .13), h + .4, dz + c * .32, .34, 2.6 + i * .5, i % 2 ? F.messing : F.kupfer, { n: 8 }).kugel(a * (.05 + i * .13), h + 3 + i * .5, dz + c * .32, .34, F.patina, { halb: true, n: 7 }); f.kugel(-a * .1, h + 1, dz - c * .1, 1.15, F.messing, { n: 10 }).zyl(-a * .1, h + 1.7, dz - c * .1, .3, 1.4, F.kupfer, { n: 7 }); }
+    return f;
+  }
   const BAU = {
     schmelz(st) { const f = new Form(); haus(f, 0, 0, 10, 3.6, 6, { fe: 5 }); f.box(1.2, 0, 3.1, 1.8, 2, .3, F.dunkel).box(1.2, .1, 3.2, 1.3, 1.6, .3, '#ff8a3a', 2); rohrw(f, -4.6, 3.3, 4.6, 3.9);
-      if (st > 1) f.box(-6.4, 0, .6, 2.6, 2.6, 4, F.ziegel2).kugel(-6.4, 2.6, .6, 1.5, F.kupfer, { halb: true, n: 10 }); if (st > 2) f.box(6.4, 0, 0, 2.6, 2.4, 4.6, F.ziegel2).zyl(6.4, 2.4, 0, 1.1, 2.2, F.messing, { n: 12 }).kugel(6.4, 4.6, 0, 1.1, F.messing, { halb: true, n: 12 }); return f; },
-    zahnrad(st) { const f = new Form(); haus(f, 0, 0, 8.4, 4, 5.8, { w: F.ziegel2, d: F.patina, fe: 4 }); f.box(0, 4, 2.7, 3.4, 2.8, .7, F.ziegel).box(0, 6.8, 2.7, 3.8, .3, 1, F.messing); if (st > 1) f.box(-5.4, 0, 0, 2.4, 2.8, 4.4, F.ziegel).dach(-5.4, 2.8, 0, 3, 1.1, 5, F.patina); if (st > 2) f.zyl(3, 5, -1, .9, 2.4, F.kupfer, { n: 10 }).kugel(3, 7.4, -1, .9, F.messing, { halb: true }); return f; },
-    rohr(st) { const f = new Form(); haus(f, 0, 0, 8.4, 3.4, 5.8, { d: F.kupfer, fe: 4 }); for (let i = 0; i < 2 + st; i++) f.zyl(-3.6, 4.9 + (i % 3) * .5, 3.2 + i * .1, .22, 7.2, i % 2 ? F.kupfer : F.messing, { ax: 'x', n: 8 }); for (const x of [-3.4, 3.4]) f.zyl(x, 0, 3.3, .24, 5.2, F.kupfer, { n: 8 }); for (let i = 0; i < st * 2; i++) f.zyl(5 + (i % 2) * .5, .3 + Math.floor(i / 2) * .5, -2, .24, 4.4, F.kupfer, { ax: 'z', n: 7 }); return f; },
-    glas(st) { const f = new Form(); f.zyl(0, -.4, 0, 3.9, .8, F.stein, { n: 14 }).zyl(0, 0, 0, 3.4, 5.4, F.ziegel2, { r2: 1.6, n: 14 }).zyl(0, 5.4, 0, 1.75, .35, F.messing, { n: 14 }).zyl(0, 5.6, 0, 1.4, 3.8, F.ziegel, { r2: .8, n: 12 }).box(0, .1, 3, 1.5, 1.8, .9, '#ff9a45', 2); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .5; f.an(Math.sin(a) * 3, 0, Math.cos(a) * 3, a).box(0, 1, 0, .7, 1.2, .25, F.fenster, 1).an(0, 0, 0); } if (st > 1) { f.box(4.3, 0, 0, 2.6, 2.1, 3.6, F.eisen).box(4.3, .5, 0, 2.7, 1.2, 3.1, '#b9e0da', 1).dach(4.3, 2.1, 0, 3, 1, 4, F.patina); } return f; },
-    fein(st) { const f = new Form(); haus(f, 0, 0, 7.4, 3.6, 5, { w: F.creme, d: F.kupfer, dh: 1.6, fe: 4 }); f.box(0, 3.6, .6, 2.3, 3.2, 2.3, F.creme).kugel(0, 6.8, .6, 1.4, F.messing, { halb: true, n: 12, sy: 1.1 }).zyl(0, 8.2, .6, .1, 1, F.messing, { n: 6 }).zyl(0, 5.4, 1.75, .8, .15, '#f6ecd0', { ax: 'z', n: 14, e: 1 }).box(.12, 5.4, 1.95, .08, .6, .05, F.dunkel).box(.25, 5.36, 1.95, .5, .08, .05, F.dunkel); if (st > 1) f.kugel(-2.6, 4.2, 0, 1, F.patina, { halb: true }); if (st > 2) f.kugel(2.6, 4.2, 0, 1, F.patina, { halb: true }); return f; },
+      if (st > 1) f.box(-6.4, 0, .6, 2.6, 2.6, 4, F.ziegel2).kugel(-6.4, 2.6, .6, 1.5, F.kupfer, { halb: true, n: 10 }); if (st > 2) f.box(6.4, 0, 0, 2.6, 2.4, 4.6, F.ziegel2).zyl(6.4, 2.4, 0, 1.1, 2.2, F.messing, { n: 12 }).kugel(6.4, 4.6, 0, 1.1, F.messing, { halb: true, n: 12 }); return anbau(f, st, 10, 3.6, 6); },
+    zahnrad(st) { const f = new Form(); haus(f, 0, 0, 8.4, 4, 5.8, { w: F.ziegel2, d: F.patina, fe: 4 }); f.box(0, 4, 2.7, 3.4, 2.8, .7, F.ziegel).box(0, 6.8, 2.7, 3.8, .3, 1, F.messing); if (st > 1) f.box(-5.4, 0, 0, 2.4, 2.8, 4.4, F.ziegel).dach(-5.4, 2.8, 0, 3, 1.1, 5, F.patina); if (st > 2) f.zyl(3, 5, -1, .9, 2.4, F.kupfer, { n: 10 }).kugel(3, 7.4, -1, .9, F.messing, { halb: true }); return anbau(f, st, 8.4, 4, 5.8); },
+    rohr(st) { const f = new Form(); haus(f, 0, 0, 8.4, 3.4, 5.8, { d: F.kupfer, fe: 4 }); for (let i = 0; i < 2 + Math.min(4, st); i++) f.zyl(-3.6, 4.9 + (i % 3) * .5, 3.2 + i * .1, .22, 7.2, i % 2 ? F.kupfer : F.messing, { ax: 'x', n: 8 }); for (const x of [-3.4, 3.4]) f.zyl(x, 0, 3.3, .24, 5.2, F.kupfer, { n: 8 }); for (let i = 0; i < Math.min(4, st) * 2; i++) f.zyl(5 + (i % 2) * .5, .3 + Math.floor(i / 2) * .5, -2, .24, 4.4, F.kupfer, { ax: 'z', n: 7 }); return anbau(f, st, 8.4, 3.4, 5.8); },
+    glas(st) { const f = new Form(); f.zyl(0, -.4, 0, 3.9, .8, F.stein, { n: 14 }).zyl(0, 0, 0, 3.4, 5.4, F.ziegel2, { r2: 1.6, n: 14 }).zyl(0, 5.4, 0, 1.75, .35, F.messing, { n: 14 }).zyl(0, 5.6, 0, 1.4, 3.8, F.ziegel, { r2: .8, n: 12 }).box(0, .1, 3, 1.5, 1.8, .9, '#ff9a45', 2); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .5; f.an(Math.sin(a) * 3, 0, Math.cos(a) * 3, a).box(0, 1, 0, .7, 1.2, .25, F.fenster, 1).an(0, 0, 0); } if (st > 1) { f.box(4.3, 0, 0, 2.6, 2.1, 3.6, F.eisen).box(4.3, .5, 0, 2.7, 1.2, 3.1, '#b9e0da', 1).dach(4.3, 2.1, 0, 3, 1, 4, F.patina); } if (st > 3) f.zyl(0, 3, 0, 3.5, .2, F.eisen, { r2: 3.4, n: 14 }).zyl(0, 3.9, 0, 3.4, .1, F.messing, { r2: 3.4, n: 14, deckel: false }); if (st > 4) f.kugel(4.3, 3.1, 0, .9, F.messing, { halb: true }); if (st > 5) for (let i = 0; i < 5; i++) { const w = i / 5 * 6.28; f.zyl(Math.cos(w) * 3.5, 0, Math.sin(w) * 3.5, .2, 4.6, i % 2 ? F.kupfer : F.messing, { n: 7 }); } if (st > 6) f.zyl(0, 7, 0, 1.7, .3, F.patina, { n: 12 }).zyl(0, 8.4, 0, 1.4, .3, F.messing, { n: 12 }); if (st > 7) f.zyl(-3.2, 0, 2.4, .8, 3.6, F.kupfer, { n: 10 }).kugel(-3.2, 3.6, 2.4, .8, F.messing, { halb: true }); return f; },
+    fein(st) { const f = new Form(); haus(f, 0, 0, 7.4, 3.6, 5, { w: F.creme, d: F.kupfer, dh: 1.6, fe: 4 }); f.box(0, 3.6, .6, 2.3, 3.2, 2.3, F.creme).kugel(0, 6.8, .6, 1.4, F.messing, { halb: true, n: 12, sy: 1.1 }).zyl(0, 8.2, .6, .1, 1, F.messing, { n: 6 }).zyl(0, 5.4, 1.75, .8, .15, '#f6ecd0', { ax: 'z', n: 14, e: 1 }).box(.12, 5.4, 1.95, .08, .6, .05, F.dunkel).box(.25, 5.36, 1.95, .5, .08, .05, F.dunkel); if (st > 1) f.kugel(-2.6, 4.2, 0, 1, F.patina, { halb: true }); if (st > 2) f.kugel(2.6, 4.2, 0, 1, F.patina, { halb: true }); return anbau(f, st, 7.4, 3.6, 5); },
     halle(st) { const f = new Form(); f.box(0, -.6, 0, 13.4, 1, 7.4, F.stein).box(0, 0, 0, 13, 3.8, 7, F.ziegel); const n = 9; for (let i = 0; i < n; i++) { const a = i / n * Math.PI, b = (i + 1) / n * Math.PI, q = (w, x) => [x, 3.8 + Math.sin(w) * 3, Math.cos(w) * 3.7]; const glas = i > 1 && i < 7; f.quad(q(a, -6.6), q(a, 6.6), q(b, 6.6), q(b, -6.6), glas ? '#a9c9bd' : F.patina, glas ? .55 : 0); for (const x of [-6.4, 6.4]) f.tri([x, 3.8, 0], q(a, x), q(b, x), F.ziegel2); }
       for (const x of [-6.6, -3.3, 0, 3.3, 6.6]) for (let i = 0; i < n; i++) { const a = i / n * Math.PI, b = (i + 1) / n * Math.PI, q = (w, u) => [u, 3.8 + Math.sin(w) * 3.12, Math.cos(w) * 3.82]; f.quad(q(a, x - .14), q(a, x + .14), q(b, x + .14), q(b, x - .14), F.messing); }
-      f.box(1.8, 0, 3.55, 2.6, 2.9, .2, F.dunkel).box(1.8, .1, 3.62, 2.1, 2.5, .2, F.fenster, 1); if (st > 1) f.zyl(-7.6, 0, 1, 1, 3.6, F.kupfer, { n: 12 }).kugel(-7.6, 3.6, 1, 1, F.messing, { halb: true }); if (st > 2) f.zyl(7.6, 0, 1, 1, 3.6, F.kupfer, { n: 12 }).kugel(7.6, 3.6, 1, 1, F.messing, { halb: true }); return f; },
-    lager(st) { const f = new Form(); haus(f, 0, 0, 5.6, 2.6 + st * .5, 4.4, { w: F.holz2, d: F.schiefer, fe: 2, dh: 1.7 }); f.box(0, 0, 2.3, 1.8, 2, .2, F.leder); for (let i = 0; i < st * 3; i++) f.box(-3.8 + (i % 3) * .1, (Math.floor(i / 3)) * .9, -1.4 + (i % 3) * 1.1, .9, .85, .9, i % 2 ? F.holz : F.holz2); return f; },
-    kessel(st) { const f = new Form(); f.box(0, -.6, 0, 11, 1, 8.4, F.stein); haus(f, 0, -1.4, 10, 3.6, 4.4, { w: F.ziegel, d: F.dunkel, fe: 4 }); for (let i = 0; i < Math.min(3, st + 1); i++) { const x = -3 + i * 3; f.zyl(x, 1.4, .8, 1.2, 3.2, F.kupfer, { ax: 'z', n: 14 }); for (const z of [1.2, 2.4, 3.6]) f.zyl(x, 1.4, z, 1.28, .2, F.messing, { ax: 'z', n: 14 }); f.zyl(x, 1.4, 3.95, .85, .15, F.eisen, { ax: 'z', n: 12 }).zyl(x, 1.2, 4.05, .42, .1, '#ff8130', { ax: 'z', n: 10, e: 2 }).zyl(x, 2.5, 2.2, .18, 1.9, F.messing, { n: 7 }); } rohrw(f, -4.6, 2.2, 4.6, 4.4, .28); return f; },
+      f.box(1.8, 0, 3.55, 2.6, 2.9, .2, F.dunkel).box(1.8, .1, 3.62, 2.1, 2.5, .2, F.fenster, 1); if (st > 1) f.zyl(-7.6, 0, 1, 1, 3.6, F.kupfer, { n: 12 }).kugel(-7.6, 3.6, 1, 1, F.messing, { halb: true }); if (st > 2) f.zyl(7.6, 0, 1, 1, 3.6, F.kupfer, { n: 12 }).kugel(7.6, 3.6, 1, 1, F.messing, { halb: true }); return anbau(f, st, 13, 5.7, 5); },
+    lager(st0) { const st = Math.min(4, st0), f = new Form(); haus(f, 0, 0, 5.6, 2.6 + st * .5, 4.4, { w: F.holz2, d: F.schiefer, fe: 2, dh: 1.7 }); f.box(0, 0, 2.3, 1.8, 2, .2, F.leder); for (let i = 0; i < st * 3; i++) f.box(-3.8 + (i % 3) * .1, (Math.floor(i / 3)) * .9, -1.4 + (i % 3) * 1.1, .9, .85, .9, i % 2 ? F.holz : F.holz2); return anbau(f, st0, 5.6, 4, 4.4); },
+    kessel(st) { const f = new Form(); f.box(0, -.6, 0, 11, 1, 8.4, F.stein); haus(f, 0, -1.4, 10, 3.6, 4.4, { w: F.ziegel, d: F.dunkel, fe: 4 }); for (let i = 0; i < Math.min(3, st + 1); i++) { const x = -3 + i * 3; f.zyl(x, 1.4, .8, 1.2, 3.2, F.kupfer, { ax: 'z', n: 14 }); for (const z of [1.2, 2.4, 3.6]) f.zyl(x, 1.4, z, 1.28, .2, F.messing, { ax: 'z', n: 14 }); f.zyl(x, 1.4, 3.95, .85, .15, F.eisen, { ax: 'z', n: 12 }).zyl(x, 1.2, 4.05, .42, .1, '#ff8130', { ax: 'z', n: 10, e: 2 }).zyl(x, 2.5, 2.2, .18, 1.9, F.messing, { n: 7 }); } rohrw(f, -4.6, 2.2, 4.6, 4.4, .28); return anbau(f, st, 10, 3.6, 4.4, -1.4); },
     warte() { const f = new Form(); f.zyl(0, -4, 0, 4.4, 4.4, F.stein, { n: 14, r2: 3.8 }).zyl(0, .4, 0, 3, 3, F.creme, { n: 14 }).zyl(0, 3.3, 0, 3.3, .35, F.messing, { n: 14 }); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; f.an(Math.sin(a) * 2.95, 0, Math.cos(a) * 2.95, a).box(0, 1.2, 0, .8, 1.4, .2, F.fenster, 1).an(0, 0, 0); } return f; },
     kuppel() { const f = new Form(); f.kugel(0, 0, 0, 2.9, F.kupfer, { halb: true, n: 14, m: 5 }); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; f.an(0, 0, 0, a).box(2.2, .9, 0, 1.2, .12, .12, F.messing).an(0, 0, 0); } f.box(0, .8, 2.1, 1, 1.9, 1.4, F.dunkel); const n = 8; for (let i = 0; i < n; i++) { const a = i / n * 6.283, b = (i + 1) / n * 6.283, q = (w, t, r) => [Math.cos(w) * r, 1.4 + t * .62 + Math.sin(w) * r, 1.4 + t]; f.quad(q(a, 0, .4), q(b, 0, .4), q(b, 3.4, .5), q(a, 3.4, .5), F.messing); f.tri([0, 1.4 + 3.4 * .62, 4.8], q(a, 3.4, .5), q(b, 3.4, .5), '#bfe4e8', 1); } return f; },
     kohle() { const f = new Form(); f.box(0, 0, 0, 3.4, 3.4, 3.4, F.holz).box(1.75, .1, 0, .2, 2.6, 2.2, '#171210').box(1.9, 2.7, 0, .5, .5, 3, F.holz2); for (const z of [-1.3, 1.3]) f.box(1.9, 0, z, .5, 3, .4, F.holz2); for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) { const n = 5; for (let i = 0; i < n; i++) f.box(x * (1 - i * .13), 3.4 + i * 1.4, z * (1 - i * .13), .3, 1.5, .3, F.eisen); } f.box(0, 10.3, 0, 1.8, .3, 1.8, F.messing); f.box(3, 0, 3.6, 2.6, 1.5, 2.6, F.dunkel); return f; },
@@ -203,14 +218,31 @@ const Welt = (() => {
     ladung: f => { f.kugel(0, 0, .45, .55, '#ffffff', { halb: true, n: 6, m: 3, sy: .8 }).kugel(.05, 0, -.4, .6, '#ffffff', { halb: true, n: 6, m: 3, sy: .75 }); },
     wolke: f => { f.kugel(0, 0, 0, 1, '#ffffff', { n: 9, m: 6, sy: .8 }); },
     schleuse: f => { f.box(0, 0, 0, 7, .6, 2.6, F.holz).box(-2.6, .6, -.9, .2, 2.6, .2, F.eisen).box(2.6, .6, -.9, .2, 2.6, .2, F.eisen).box(0, 3.1, -.2, 6.6, .16, 2.4, F.patina).box(0, 2.7, .95, 2.4, .5, .1, F.messing); },
+    hochbahnhof: f => { f.box(0, -.3, 0, 8, .4, 2.6, F.holz2).box(0, 2.9, 0, 8.4, .18, 2.8, F.patina).box(0, 2.4, -1.1, 3, .6, .12, F.messing); for (const x of [-3.6, 0, 3.6]) f.box(x, .1, .9, .2, 2.8, .2, F.eisen).box(x, -6.2, 0, .5, 6, .5, F.eisen).box(x, -3.4, 0, .2, .2, 2.4, F.messing); for (const x of [-2, 2]) f.zyl(x, 2.2, .3, .2, .4, '#ffd98a', { n: 7, e: 1 }); },
+    tunnel: f => { f.box(-2.6, -7, 0, 1.3, 11.6, 3, F.stein).box(2.6, -7, 0, 1.3, 11.6, 3, F.stein).box(0, 4.2, 0, 6.5, 1.4, 3, F.ziegel).box(0, 5.6, 0, 7, .4, 3.4, F.messing).box(0, -.8, 3.1, 4.1, 5, 9, '#0f0c0b').box(0, -7, 0, 5, 6.2, 2.6, F.ziegel); },
+    portalkran: f => { for (const x of [-10, 10]) { f.box(x, 0, -.8, .5, 9.4, .5, F.eisen).box(x, 0, .8, .5, 9.4, .5, F.eisen).box(x, 0, 0, .9, .5, 2.6, F.messing); for (const y of [3, 6]) f.box(x, y, 0, .3, .25, 1.6, F.messing); } f.box(0, 9.2, 0, 21, .7, .9, F.kupfer).box(0, 9.9, 0, 21, .15, 1.2, F.messing); },
+    katze: f => { f.box(0, 0, 0, 1.5, .9, 1.7, F.eisen).zyl(0, -3.6, 0, .05, 3.6, F.dunkel, { n: 4 }).box(0, -4.6, 0, 1.3, 1, 1.3, F.holz2).box(0, -4.2, 0, 1.36, .16, 1.36, F.messing); },
+    kiste: f => f.box(0, 0, 0, .6, .5, .6, F.holz2).box(0, .2, 0, .64, .1, .64, F.messing),
+    schaufel: f => f.box(0, 0, 0, .07, 1.1, .07, F.holz2).box(0, -.25, 0, .34, .4, .08, F.stahl),
     rutsche: f => { f.quad([-.7, 0, 0], [.7, 0, 0], [.7, 1, 1], [-.7, 1, 1], F.eisen); }
   };
+  /* ---------- Rohrbrücken und Förderbänder zwischen den Werken: [Art, Werk, Werk, ab Stufe, von, nach] ---------- */
+  const VERBUND = [['rohr', 'zahnrad', 'schmelz', 2, [-8.6, 4.6, 38], [-1.4, 4.6, 38]], ['rohr', 'schmelz', 'rohr', 2, [7.6, 4.4, 38], [14.2, 4.4, 38]], ['rohr', 'rohr', 'glas', 3, [21.8, 4.2, 40], [27, 4.2, 42]], ['band', 'schmelz', 'halle', 3, [6.4, 3.4, 42.6], [6.4, 4.6, 47]], ['band', 'zahnrad', 'fein', 3, [-11.4, 3.6, 42.6], [-10.8, 3.8, 47.4]], ['rohr', 'fein', 'halle', 4, [-5.6, 4, 50], [2.8, 4.4, 50]], ['band', 'halle', 'lager', 4, [15.2, 3.4, 51], [21, 3.8, 51]], ['band', 'rohr', 'halle', 5, [15.4, 3.6, 42.4], [13.6, 4.4, 47]], ['rohr', 'glas', 'lager', 5, [28, 3.4, 46.4], [25.6, 3.8, 48.6]], ['rohr', 'zahnrad', 'schmelz', 6, [-8.6, 6, 37.2], [-1.4, 6, 37.2]], ['rohr', 'schmelz', 'rohr', 6, [7.6, 5.8, 37.2], [14.2, 5.8, 37.2]], ['rohr', 'kessel', 'zahnrad', 3, [-28.8, 5.4, 39], [-16, 5.4, 39]], ['rohr', 'kessel', 'zahnrad', 6, [-28.8, 6.4, 40], [-16, 6.4, 40]]];
+  const werkSt = k => k === 'kessel' ? (Spiel.liFrei('kohle') ? rn(Spiel.s.kessel) : 0) : k === 'lager' ? 9 : Spiel.geFrei(k) ? rn(Spiel.s.ge[k]) : 0;
+  let baender = [];
+  function verbund() { const f = new Form(); baender = [];
+    for (const [art, a, b, ab, p, q] of VERBUND) { if (Math.min(werkSt(a), werkSt(b)) < ab) continue; const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], l = Math.hypot(dx, dz), ry = Math.atan2(dx, dz), n = Math.ceil(l / 1.2);
+      const an = (i, o, y) => [p[0] + dx * i / n + Math.cos(ry) * o, p[1] + dy * i / n + y, p[2] + dz * i / n - Math.sin(ry) * o];
+      if (art === 'band') { baender.push([p, q, l, ry]); for (let i = 0; i < n; i++) { f.quad(an(i, -.5, 0), an(i, .5, 0), an(i + 1, .5, 0), an(i + 1, -.5, 0), F.dunkel); for (const o of [-.55, .55]) f.quad(an(i, o, -.25), an(i, o, .2), an(i + 1, o, .2), an(i + 1, o, -.25), F.messing); } }
+      else for (const [o, h, c] of [[-.28, 0, F.kupfer], [.28, .1, F.messing]]) for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const w = j / 6 * 6.283, u = (j + 1) / 6 * 6.283, e = (k, z) => an(k, o + Math.cos(z) * .22, h + Math.sin(z) * .22); f.quad(e(i, w), e(i, u), e(i + 1, u), e(i + 1, w), c); }
+      const m = [p[0] + dx / 2, p[2] + dz / 2]; f.box(m[0], 0, m[1], .3, p[1] + dy / 2 - .2, .3, F.eisen); if (l > 9) for (const t of [.2, .8]) f.box(p[0] + dx * t, 0, p[2] + dz * t, .3, p[1] - .2, .3, F.eisen); }
+    if (!f.v.length) f.box(0, -9, 0, .1, .1, .1, F.dunkel); return f; }
   /* ---------- Schnitt durch den Berg ---------- */
-  const GAENGE = [['eisen', 2.2, 14.5], ['kupfer', 8, 10.5], ['zink', 13.6, 7.6], ['quarz', 19, 5.2]], ZS = BZ + 1;
+  const GAENGE = [['eisen', 2.2, 14.5], ['kupfer', 8, 10.5], ['zink', 13.6, 7.6], ['quarz', 19, 5.2], ['silber', 24.4, 3.5]], ZS = BZ + 1;
   function schnitt(offen) {
     const f = new Form(), st = .4, prof = x => { let m = -1; for (const z of [ZS, ZS - .7]) m = Math.max(m, hoehe(x, z)); return m; };
-    const drin = (x, y) => { if (Math.abs(x) < 1.15 && y > 1.5 && y < 26.5) return true; for (const [k, gy, gw] of GAENGE) if (offen[k] && Math.abs(x) < gw && y > gy && y < gy + 3.5) return true; return false; };
-    const sch = ['#6b4636', '#7d5440', '#5f4436', '#8a5e45', '#70503f'], erz = { eisen: '#a8644a', kupfer: '#4fae97', zink: '#9fb0c9', quarz: '#e0d8f2' };
+    const drin = (x, y) => { if (Math.abs(x) < 1.15 && y > 1.5 && y < (offen.silber ? 27.5 : 23)) return true; for (const [k, gy, gw] of GAENGE) if (offen[k] && Math.abs(x) < gw && y > gy && y < gy + 3.5) return true; return false; };
+    const sch = ['#6b4636', '#7d5440', '#5f4436', '#8a5e45', '#70503f'], erz = { eisen: '#a8644a', kupfer: '#4fae97', zink: '#9fb0c9', quarz: '#e0d8f2', silber: '#c9d8e4' };
     for (let x = -28; x < 28; x += st) { const hx = Math.min(prof(x), prof(x + st)); for (let y = -.4; y < hx; y += st) { const cx = x + st / 2, cy = y + st / 2; if (drin(cx, cy)) continue; const s = Math.floor((cy + Math.sin(cx * .22) * 1.2 + rausch(cx * .5, cy * .5) * .8) / 2.3); let c = hex(sch[((s % 5) + 5) % 5]); const d = .92 + rausch(cx * 1.9, cy * 1.9) * .16; c = c.map(v => v * d);
       for (const [k, gy, gw] of GAENGE) if (Math.abs(cy - gy - 1.7) < 2.9 && Math.abs(cx) < gw + 3.5 && rausch(cx * .8 + gy * 3, cy * .8) > .68) c = c.map((v, i) => v * .35 + hex(erz[k])[i] * .62); f.quad([x, y, ZS], [x + st, y, ZS], [x + st, Math.min(y + st, hx), ZS], [x, Math.min(y + st, hx), ZS], c); } }
     for (const [k, gy, gw] of GAENGE) if (offen[k]) { const t = ZS - 3.4, y0 = gy, y1 = gy + 3.6; f.quad([-gw, y0, t], [gw, y0, t], [gw, y1, t], [-gw, y1, t], '#4b342a').quad([-gw, y0, t], [gw, y0, t], [gw, y0, ZS], [-gw, y0, ZS], '#6e5341').quad([-gw, y1, t], [gw, y1, t], [gw, y1, ZS], [-gw, y1, ZS], '#33241d').quad([-gw, y0, t], [-gw, y1, t], [-gw, y1, ZS], [-gw, y0, ZS], '#57402f').quad([gw, y0, t], [gw, y1, t], [gw, y1, ZS], [gw, y0, ZS], '#57402f');
@@ -259,29 +291,31 @@ const Welt = (() => {
     schT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, schT); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     schF = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, schF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, schT, 0); gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     punktA = gl.createVertexArray(); punktB = gl.createBuffer(); gl.bindVertexArray(punktA); gl.bindBuffer(gl.ARRAY_BUFFER, punktB); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16); gl.bindVertexArray(null);
-    const [g, b] = gelaende(); netz('boden', g); netz('berg', b, { cut: true }); for (const k in BAHN) netz('gleis_' + k, gleis(BAHN[k]));
+    const [g, b] = gelaende(); netz('boden', g); netz('berg', b, { cut: true }); for (const k in BAHN) netz('gleis_' + k, gleis(BAHN[k], k === 'gipfel'), { cut: k === 'gipfel' });
     for (const k in KLEIN) { const f = new Form(); KLEIN[k](f); netz(k, f); } for (const k of ['kuppel', 'portal']) netz(k, BAU[k](), { cut: true });
-    for (const k in LINIEN) { for (let i = 0; i < 3; i++) netz('lok_' + k + i, lok(LINIEN[k].f, i)); netz('wagen_' + k, wagen(k === 'kohle' ? '#5a5f5c' : k === 'wasser' ? F.kupfer : '#8a5a3c', k === 'wasser' ? 'tank' : '')); }
+    for (const k in LINIEN) { for (let i = 0; i < 3; i++) netz('lok_' + k + i, lok(LINIEN[k].f, i)); netz('wagen_' + k, wagen(k === 'kohle' ? '#5a5f5c' : k === 'wasser' ? F.kupfer : k === 'handel' ? '#3c4f78' : k === 'gipfel' ? '#4c6e58' : '#8a5a3c', k === 'wasser' ? 'tank' : k === 'handel' ? 'kasten' : '')); }
     netz('lrad', new Form().zyl(-.86, 0, 0, .48, .14, F.kupfer, { ax: 'x', n: 12 }).zyl(.72, 0, 0, .48, .14, F.kupfer, { ax: 'x', n: 12 }).box(-.93, -.4, 0, .1, .8, .12, F.messing).box(.93, -.4, 0, .1, .8, .12, F.messing));
     netz('zrad', new Form().rad(1, .24, 9, F.messing)); netz('zrad2', new Form().rad(1, .24, 9, F.kupfer)); netz('schlot1', schlot(new Form(), 0, 0, 0, 1, .5));
     const see = new Form(); for (let i = 0; i < 28; i++) { const a = i / 28 * 6.2832, b = (i + 1) / 28 * 6.2832; see.tri([48, -.42, -8], [48 + Math.cos(a) * 14.5, -.42, -8 + Math.sin(a) * 16.5], [48 + Math.cos(b) * 14.5, -.42, -8 + Math.sin(b) * 16.5], '#3f7f8c'); } netz('see', see); netz('sohle', new Form().zyl(BX, -.6, BZ, BR * 1.2, .35, '#6a4a38', { n: 32 }));
     ok = true; return true;
   }
-  const PORTALE = [['eisen', -9.5, 14], ['kupfer', -3.5, 12.2], ['zink', 3.5, 9], ['quarz', 8, 4.5]].map(([k, x, z]) => { const h = hoehe(x, z + 1); return { k, x, z, y: h }; });
+  const PORTALE = [['eisen', -9.5, 14], ['kupfer', -3.5, 12.2], ['zink', 3.5, 9], ['quarz', 8, 4.5], ['silber', 2.6, 1.4]].map(([k, x, z]) => { const h = hoehe(x, z + 1); return { k, x, z, y: h }; });
   function aufbauen() {            // Gebäude je nach Ausbaustufe neu formen
     const s = Spiel.s, off = {}; for (const [k] of GAENGE) off[k] = Spiel.stFrei(k);
-    const key = JSON.stringify([Object.keys(s.ge).map(k => Spiel.geFrei(k) ? rn(s.ge[k]) : 0), rn(s.kessel), rn(s.lagerLvl * 2), off]); if (key === gebaut) return; gebaut = key;
+    const key = JSON.stringify([Object.keys(s.ge).map(k => Spiel.geFrei(k) ? rn(s.ge[k]) : 0), rn(s.kessel), rn(s.lagerLvl * 2), off, Spiel.liFrei('kohle')]); if (key === gebaut) return; gebaut = key;
     for (const k of ['schmelz', 'zahnrad', 'rohr', 'glas', 'fein', 'halle']) netz('b_' + k, BAU[k](rn(s.ge[k]))); netz('b_lager', BAU.lager(rn(s.lagerLvl * 2))); netz('b_kessel', BAU.kessel(rn(s.kessel)));
-    if (!meshes.b_warte) { netz('b_warte', BAU.warte(), { cut: true }); netz('b_kohle', BAU.kohle()); netz('b_wasser', BAU.wasser()); } netz('schnitt', schnitt(off), { innen: true });
+    if (!meshes.b_warte) { netz('b_warte', BAU.warte(), { cut: true }); netz('b_kohle', BAU.kohle()); netz('b_wasser', BAU.wasser()); } netz('schnitt', schnitt(off), { innen: true }); netz('verbund', verbund());
   }
 
   /* ---------- Züge: Lage aus dem Fahrplan ---------- */
   function zugOrt(k, i) { const L = Spiel.s.li[k], f = Spiel.fahrplan(k), b = BAHN[k], p = (L.phase + i / L.zuege) % 1, sanft = t => { const r = .12; return t < r ? t * t / (2 * r) / (1 - r) : t > 1 - r ? 1 - (1 - t) * (1 - t) / (2 * r) / (1 - r) : (t - r / 2) / (1 - r); };
     if (p < f.a) return { d: b.a, steht: 1 }; if (p < f.b) return { d: b.a + b.ab * sanft((p - f.a) / (f.b - f.a)) }; if (p < f.c) return { d: b.b, steht: 1 }; return { d: b.b + (b.L - b.ab) * sanft((p - f.c) / (1 - f.c)) }; }
-  const qualm = (x, y, z, gr, dunkel, vy = 1.6, leben = 3) => { if (rauch.length < 420) rauch.push([x, y, z, gr, dunkel, vy, 0, leben, (Math.random() - .5) * .5]); };
-  const WEGE = [[[-20, 46], [-4, 46], [14, 46], [17, 47], [17, 54], [2, 55], [-15, 53], [-20, 48]], [[-6, 34], [12, 34], [26, 36], [25, 46], [11, 46], [11, 35], [-5, 35]], [[-28, 47], [-40, 47], [-28, 36], [-25, 47]], [[-18, 25], [-17, 34], [-19, 46], [-3, 46], [-4, 34], [-14, 26]], [[-44, 71], [-10, 70], [20, 70], [44, 67], [20, 71], [-10, 71.5]], [[34, 34], [36, 47], [28, 54], [14, 55], [28, 53], [35, 45]]]
+  const qualm = (x, y, z, gr, dunkel, vy = 1.6, leben = 3) => { if (rauch.length < 420 && (rauchF === 1 || Math.random() < rauchF)) rauch.push([x, y, z, gr, dunkel, vy, 0, leben, (Math.random() - .5) * .5]); };
+  const WEGE = [[[-20, 46], [-4, 46], [14, 46], [17, 47], [17, 54], [2, 55], [-15, 53], [-20, 48]], [[-6, 34], [12, 34], [26, 36], [25, 46], [11, 46], [11, 35], [-5, 35]], [[-28, 47], [-40, 47], [-28, 36], [-25, 47]], [[-18, 25], [-17, 34], [-19, 46], [-3, 46], [-4, 34], [-14, 26]], [[-44, 71], [-10, 70], [20, 70], [44, 67], [20, 71], [-10, 71.5]], [[34, 34], [36, 47], [28, 54], [14, 55], [28, 53], [35, 45]], [[-20, 60.6], [2, 62.4], [20, 61], [2, 61.4]]]
     .map(p => { const l = [0]; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; l.push(l[i] + Math.hypot(a[0] - b[0], a[1] - b[1])); }); return { p, l, L: l[p.length] }; });
   const wegOrt = (w, d) => { d = ((d % w.L) + w.L) % w.L; let i = 0; while (w.l[i + 1] < d) i++; const a = w.p[i], b = w.p[(i + 1) % w.p.length], t = (d - w.l[i]) / (w.l[i + 1] - w.l[i]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, Math.atan2(b[0] - a[0], b[1] - a[1])]; };
+  // [Stand x, Höhe (null = Boden), z, Zug x, z, am Ziel?]
+  const VERLADER = { erz: [[-14.5, null, 25.4, -14.5, 23.4], [-11, null, 25, -11, 22.6], [6, null, 33.6, 7, 31.8, 1], [11, null, 33.6, 10.5, 31.8, 1]], kohle: [[-46, null, -15, -47.8, -15], [-40.4, null, 47, -42, 46.4, 1]], wasser: [[-22.6, null, 45, -24, 44.6, 1]], handel: [[21, 6.1, 58.4, 20.6, 59.9], [18, 6.1, 58.4, 18, 60], [15.6, 6.1, 58.4, 15.8, 60]], gipfel: [[1, 6.1, 36.6, 1, 35], [5, 6.1, 36.6, 5, 35, 1]] };
   const JACKEN = ['#8c4a35', '#4d6b63', '#a77a3b', '#5d5148', '#7b3f3a', '#46566b'].map(h => [...hex(h), 1]);
   const boden = {}; const bh = (x, z) => boden[(x * 2 | 0) + '_' + (z * 2 | 0)] ??= hoehe(x, z);
   const farbM = {}, fm = h => farbM[h] ??= [...hex(h), 1];
@@ -289,19 +323,24 @@ const Welt = (() => {
   const NEBEL = { zahnrad: [-12, 39.5, 4.6], rohr: [18, 39.5, 4.6], glas: [29, 43, 4.2], fein: [-9, 50, 4], halle: [9, 50.3, 5.4], kessel: [-34, 41, 6], kohle: [-54, -17, 8], wasser: [47, -5, 12] };
   const offen = k => k === 'kessel' || k === 'kohle' ? Spiel.liFrei('kohle') : k === 'wasser' ? Spiel.liFrei('wasser') : Spiel.geFrei(k);
 
-  let schlotU = 0;
+  let schlotU = 0, rauchF = 1, leuteF = 1;
   function szene(dt) {
     const s = Spiel.s, t = zeitT; aufbauen(); lichter.length = 0;
     const I = lage(0, 0, 0), licht = (x, y, z, r, g, b, a = .05) => lichter.push([x, y, z, a, r, g, b]);
     put('boden', I); put('berg', I); put('see', lage(0, Math.sin(t * .8) * .05, 0)); if (kam.schnitt > .01) { put('schnitt', I); put('sohle', I); }
-    put('gleis_erz', I); for (const k of ['kohle', 'wasser']) if (Spiel.liFrei(k)) put('gleis_' + k, I);
+    put('gleis_erz', I); for (const k in LINIEN) if (k !== 'erz' && Spiel.liFrei(k)) put('gleis_' + k, I); put('verbund', I);
     schlotU += dt; const puff = schlotU > .22; if (puff) schlotU = 0;
     // Gebäude
     const bau = (k, an, st) => { const o = ORT[k], y = k === 'warte' ? 0 : bh(o.x, o.z); put('b_' + k, lage(o.x, y, o.z));
       o.raeder.forEach((r, i) => put(i % 2 ? 'zrad2' : 'zrad', lage(o.x + r[0], y + r[1], o.z + r[2], 0, 0, r[3], an ? t * (i % 2 ? -1 : 1) * 1.1 / r[3] : i)));
       o.schlot.slice(0, st).forEach((c, i) => { if (k !== 'glas') { const m = lage(o.x + c[0], y, o.z + c[1]); m[5] = c[2]; put('schlot1', m); } if (an && puff && Math.random() < .55) qualm(o.x + c[0], y + c[2] + .8, o.z + c[1], .8, k === 'kessel' ? .45 : .62, 1.9, 4); }); };
     for (const g in GEBAEUDE) if (Spiel.geFrei(g)) { const an = Object.keys(REZEPTE).some(r => REZEPTE[r].g === g && s.re[r].an); bau(g, an, rn(s.ge[g])); licht(ORT[g].x, 3.4, ORT[g].z + 5, 2, 1.15, .5, .06); }
-    bau('lager', false, 0); if (Spiel.liFrei('kohle')) { bau('kessel', Spiel.druck.bedarf > Spiel.V.handDampf, Math.min(3, rn(s.kessel))); licht(-34, 2.5, 47, 2.6, 1.1, .4, .05); }
+    bau('lager', false, 0);
+    let summe = 0; for (const g in GEBAEUDE) summe += werkSt(g); summe += werkSt('kessel');
+    for (const [p, q, l, ry] of baender) for (let i = 0; i < l / 1.8; i++) { const u = ((t * .16 + i * 1.8 / l) % 1); put('kiste', lage(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, ry)); }
+    if (summe >= 18) { put('portalkran', lage(4, bh(4, 45), 45)); put('katze', lage(4 + Math.sin(t * .22) * 8.5, bh(4, 45) + 8.3 , 45)); }
+    if (Spiel.liFrei('gipfel')) { put('hochbahnhof', lage(3.4, 6, 36.1)); if (kam.schnitt < .5) put('schleuse', lage(-11, 24, -5, Math.PI / 2 + .15)); licht(3, 8, 35, 1.5, 1, .5, .06); }
+    if (Spiel.liFrei('handel')) { put('hochbahnhof', lage(18.6, 6, 59, Math.PI)); for (const s of [-1, 1]) { const y = 6, x = s * 58; put('tunnel', lage(x, y, 61.9, s * Math.PI / 2)); licht(x - s * 3, 9, 62, 1.5, 1, .5, .08); } for (let i = 0; i < 4; i++) { const u = (t * .14 + i / 4) % 1; put('kiste', lage(22.6 - u * 2, 5 + u * 1.2, 52.8 + u * 5.6)); } } if (Spiel.liFrei('kohle')) { bau('kessel', Spiel.druck.bedarf > Spiel.V.handDampf, Math.min(3, rn(s.kessel))); licht(-34, 2.5, 47, 2.6, 1.1, .4, .05); }
     const wy = bergspitze; put('b_warte', lage(0, wy, BZ)); put('kuppel', lage(0, wy + 3.6, BZ, s.laufend.length ? .5 + Math.sin(t * .1) * 1.2 : .5)); if (s.laufend.length) licht(0, wy + 4, BZ + 5, 1.6, 1.3, .8, .05);
     for (const p of PORTALE) if (Spiel.stFrei(p.k)) { put('portal', lage(p.x, p.y, p.z, p.x * .06)); licht(p.x + 1, p.y + 2, p.z + 2, 1.4, .9, .4, .12); }
     put('schleuse', lage(-13, bh(-13, 24.2) - .1, 24.6, -.42)); put('schleuse', lage(8.5, bh(9, 33) - .1, 33.2, .06));
@@ -311,16 +350,23 @@ const Welt = (() => {
     for (const k in NEBEL) { const zu = offen(k) ? 0 : 1; nebel[k] ??= zu; nebel[k] += (zu - nebel[k]) * Math.min(1, dt * .6); if (nebel[k] < .02) continue; const [x, z, r] = NEBEL[k], n = r > 7 ? 11 : 6; for (let i = 0; i < n; i++) { const a = i * 2.4, q = Math.sqrt(i / n) * r * .85, g = r * (.34 + .1 * Math.sin(i * 5)) * nebel[k]; put('wolke', lage(x + Math.cos(a) * q, 1.3 + Math.sin(t * .5 + i) * .25 + (1 - q / r) * r * .25, z + Math.sin(a) * q, i, 0, g), [.74, .7, .65, 1]); if (puff && Math.random() < .5) { const a = Math.random() * 6.28, q = Math.random() * r * .8; qualm(x + Math.cos(a) * q, 1.5 + r * .2, z + Math.sin(a) * q, 2.2 * nebel[k], .8, .7, 4); } } }
     // Züge
     for (const k in LINIEN) if (Spiel.liFrei(k)) { const L = s.li[k], b = BAHN[k], st = L.lok >= 25 ? 2 : L.lok >= 10 ? 1 : 0;
-      for (let i = 0; i < L.zuege; i++) { const o = zugOrt(k, i), q = b.bei(o.d); put('lok_' + k + st, lage(q.x, q.y, q.z, q.ry, q.rx)); for (const z of [-1.1, .1, 1.3]) { const c = Math.cos(q.ry), d = Math.sin(q.ry); put('lrad', lage(q.x + d * z, q.y + .52 - Math.sin(q.rx) * z, q.z + c * z, q.ry, o.d / .48)); }
-        if (kam.folge && kam.folge[0] === k && kam.folge[1] === i) { kam.zx = q.x; kam.zz = q.z; kam.hoch = q.y; }
-        if (puff && Math.random() < (o.steht ? .3 : .95)) qualm(q.x + Math.sin(q.ry) * 1.55, q.y + 3.3, q.z + Math.cos(q.ry) * 1.55, .55, .85, 1.7, 2.6); if (i < 2) licht(q.x + Math.sin(q.ry) * 4, q.y + 2, q.z + Math.cos(q.ry) * 4, 2, 1.5, .8, .09);
+      for (let i = 0; i < L.zuege; i++) { const o = zugOrt(k, i), q = b.bei(o.d), weg = k === 'handel' ? draussen : k === 'gipfel' && kam.schnitt > .3 ? p => p.z > ZS - 1 && p.z < 24 : () => false; if (!weg(q)) put('lok_' + k + st, lage(q.x, q.y, q.z, q.ry, q.rx)); if (!weg(q)) for (const z of [-1.1, .1, 1.3]) { const c = Math.cos(q.ry), d = Math.sin(q.ry); put('lrad', lage(q.x + d * z, q.y + .52 - Math.sin(q.rx) * z, q.z + c * z, q.ry, o.d / .48)); }
+        if (kam.folge && kam.folge[0] === k && kam.folge[1] === i && !(k === 'handel' && draussen(q))) { kam.zx = q.x; kam.zz = q.z; kam.hoch = q.y; }
+        if (puff && !weg(q) && Math.random() < (o.steht ? .3 : .95)) qualm(q.x + Math.sin(q.ry) * 1.55, q.y + 3.3, q.z + Math.cos(q.ry) * 1.55, .55, .85, 1.7, 2.6); if (i < 2 && !weg(q)) licht(q.x + Math.sin(q.ry) * 4, q.y + 2, q.z + Math.cos(q.ry) * 4, 2, 1.5, .8, .09);
         const Z = L.ladung[i] || {}; let ges = 0, best = null, bm = 0; for (const w in Z) { ges += Z[w]; if (Z[w] > bm) { bm = Z[w]; best = w; } } const voll = ges / Spiel.zugKap(k), arten = Object.keys(Z);
-        for (let j = 0; j < L.wag; j++) { const u = b.bei(o.d - 3.55 - j * 2.55); put('wagen_' + k, lage(u.x, u.y, u.z, u.ry, u.rx)); if (k !== 'wasser' && voll > (j + .4) / L.wag) { const w = arten[j % arten.length] || best; put('ladung', lage(u.x, u.y + 1.15, u.z, u.ry, u.rx, 1.15), fm(WAREN[w].f)); } } } }
+        for (let j = 0; j < L.wag; j++) { const u = b.bei(o.d - 3.55 - j * 2.55); if (weg(u)) continue; put('wagen_' + k, lage(u.x, u.y, u.z, u.ry, u.rx)); if (k !== 'wasser' && k !== 'handel' && voll > (j + .4) / L.wag) { const w = arten[j % arten.length] || best; put('ladung', lage(u.x, u.y + 1.15, u.z, u.ry, u.rx, 1.15), fm(WAREN[w].f)); } } } }
     // Kleinteile und Menschen
     let mann = 3, dro = 0; for (let i = 0; i < s.details; i++) { const [, art, x, z] = DETAILS[i]; if (art === 'mann') { mann += 2; continue; } if (art === 'voegel') { for (let j = 0; j < 5; j++) { const a = t * .25 + j * .35; put('vogel', lage(Math.cos(a) * (24 + j), 27 + j + Math.sin(t + j), BZ + Math.sin(a) * (24 + j), -a, 0, 1.1, Math.sin(t * 6 + j) * .25)); } continue; }
       if (art === 'droschke') { const [px, pz, ry] = wegOrt(WEGE[4], t * 3.2 + dro++ * 70); put('droschke', lage(px, bh(px, pz), pz, ry)); if (puff) qualm(px, 3, pz, .3, .85, 1.2, 1.6); continue; }
       put(art, lage(x, art === 'boot' ? -.3 + Math.sin(t) * .06 : art === 'ballon' ? 5 + Math.sin(t * .4) * .7 : bh(x, z), z, art === 'boot' ? .8 + Math.sin(t * .1) : art === 'baum' ? i : 0)); if (art === 'laterne') licht(x, 4, z, 1.7, 1.15, .55, .07); }
-    for (let i = 0; i < mann; i++) { const w = WEGE[s.details > 36 ? i % 6 : i % 4], d = (i % 3 ? 1 : -1) * t * (.9 + (i % 5) * .12) + i * 11.3, [x, z, ry] = wegOrt(w, d); put('mann', lage(x + Math.sin(i) * .8, bh(x, z) + Math.abs(Math.sin(t * 5 + i)) * .12, z + Math.cos(i) * .6, i % 3 ? ry : ry + Math.PI, 0, 1.15, Math.sin(t * 5 + i) * .05), JACKEN[i % 6]); }
+    const hoechst = Math.max(3, Math.round(Spiel.V.maxLeute * leuteF)); let da = 0; const kerl = (x, y, z, ry, i, sc = 1.15) => { if (da++ < hoechst) { put('mann', lage(x, y, z, ry, 0, sc, Math.sin(t * 5 + i) * .05), JACKEN[i % 6]); return true; } return false; };
+    // Verlader an den Bahnhöfen: tragen Kisten zum Zug, solange einer steht
+    for (const k in VERLADER) if (Spiel.liFrei(k)) { const L = s.li[k], steht = Array.from({ length: L.zuege }, (_, i) => zugOrt(k, i)); VERLADER[k].forEach(([x, y, z, zx, zz, seite], j) => { const b = BAHN[k], an = steht.some(o => o.steht && Math.abs(o.d - (seite ? b.b : b.a)) < 1), u = an ? Math.abs(((t * .5 + j * .5) % 2) - 1) : .1, hin = ((t * .5 + j * .5) % 2) > 1; const px = x + (zx - x) * u, pz = z + (zz - z) * u, h = y === null ? bh(px, pz) : y, ry = Math.atan2(zx - x, zz - z) + (hin ? Math.PI : 0); if (kerl(px, h, pz, ry, j + 2) && an && !hin) put('kiste', lage(px + Math.sin(ry) * .5, h + .75, pz + Math.cos(ry) * .5, ry)); }); }
+    // Heizer am Kesselhaus
+    if (Spiel.liFrei('kohle')) for (let j = 0; j < Math.min(3, rn(s.kessel) + 1); j++) { const x = -37 + j * 3 + .8, y = bh(x, 46), sw = Math.sin(t * 3 + j * 2); if (kerl(x, y, 46.4, Math.PI + sw * .7, j)) put('schaufel', lage(x + .4, y + .6, 46 , Math.PI + sw * .7, .9)); }
+    mann += Math.floor(summe * .55); const wn = Spiel.liFrei('handel') ? 7 : 6;
+    for (let i = 0; i < mann; i++) { const w = WEGE[s.details > 36 ? i % wn : i % 4], ri = i % 3 ? 1 : -1, d = ri * t * (.9 + (i % 5) * .12) + i * 11.3, [x, z, ry] = wegOrt(w, d), a = i % 3 ? ry : ry + Math.PI, X = x + Math.sin(i) * .8, Z = z + Math.cos(i) * .6, y = bh(X, Z); if (!kerl(X, y + Math.abs(Math.sin(t * 5 + i)) * .12, Z, a, i)) break;
+      if (i % 4 === 1) put('kiste', lage(X + Math.sin(a) * .5, y + .8, Z + Math.cos(a) * .5, a)); else if (i % 8 === 3 && i > 3) put('karren', lage(X + Math.sin(a) * 1.5, y, Z + Math.cos(a) * 1.5, a, 0, .85)); }
     // Leben im Berg
     if (kam.schnitt > .01) { GAENGE.forEach(([k, y, gw], gi) => { if (!Spiel.stFrei(k)) return; const st = s.st[k], n = Math.min(12, st.leute); for (let i = 0; i < n; i++) { const se = i % 2 ? 1 : -1, x = se * (gw - 1.1 - Math.floor(i / 2) * (gw - 3) / 6), z = ZS - 2 + (i % 3) * .55, sw = st.steht ? 0 : Math.sin(t * 5 + i * 1.7); put('mann', lage(x, y, z, se * Math.PI / 2, 0, 1), JACKEN[(i + gi) % 6]); put('hacke', lage(x + se * .35, y + .7, z, se * Math.PI / 2, .7 + sw * .7)); }
         const lx = Math.sin(t * .35 + gi * 1.7) * (gw - 3); put('lore', lage(lx, y + .1, ZS - 1.2, Math.PI / 2)); put('ladung', lage(lx, y + .95, ZS - 1.2, Math.PI / 2, 0, .75), fm(WAREN[STOLLEN[k].w].f)); licht(-gw * .5, y + 2.5, ZS + 1.4, 1.5, 1, .5, .1); licht(gw * .5, y + 2.5, ZS + 1.4, 1.5, 1, .5, .1); });
@@ -374,10 +420,10 @@ const Welt = (() => {
   function zoomen(f) { kam.zd /= f; grenzen(); }
   function drehen(w) { kam.rot = Math.max(-.95, Math.min(.95, kam.rot + w)); }
   function treffer(px, py) { let best = null, bd = 1e9; const test = (art, id, x, y, z, r) => { const [a, b, sk] = schirm(x, y, z), d = Math.hypot(a - px, b - py), R = Math.max(26, r * sk); if (d < R && d / R < bd) { bd = d / R; best = [art, id]; } };
-    if (kam.schnitt < .5) { for (const k in LINIEN) if (Spiel.liFrei(k)) for (let i = 0; i < Spiel.s.li[k].zuege; i++) { const q = BAHN[k].bei(zugOrt(k, i).d - 2); test('zug', k + ':' + i, q.x, q.y + 1, q.z, 3); } if (best) return best;
+    if (kam.schnitt < .5) { for (const k in LINIEN) if (Spiel.liFrei(k)) for (let i = 0; i < Spiel.s.li[k].zuege; i++) { const q = BAHN[k].bei(zugOrt(k, i).d - 2); if (k === 'handel' && draussen(q)) continue; test('zug', k + ':' + i, q.x, q.y + 1, q.z, 3); } if (best) return best;
       for (const k in GEBAEUDE) test(Spiel.geFrei(k) ? 'bau' : 'zu', k, ORT[k].x, 2.5, ORT[k].z, ORT[k].r); test('lager', '', ORT.lager.x, 2, ORT.lager.z, 3.6); test(Spiel.liFrei('kohle') ? 'kessel' : 'zu', 'kessel', -34, 3, 41, 6); test('warte', '', 0, bergspitze + 3, BZ, 5); test(Spiel.liFrei('kohle') ? 'stollen' : 'zu', 'kohle', -54, 3, -17, 7); test(Spiel.liFrei('wasser') ? 'stollen' : 'zu', 'wasser', 45, 1, -2, 9); if (best) return best; }
     test('berg', '', 0, 12, BZ + 4, 17); return best; }
   const zeig = (x, z, d) => { kam.folge = null; kam.zx = x; kam.zz = z; if (d) kam.zd = d; grenzen(); };
-  return { start, bild, groesse, schieben, zoomen, drehen, treffer, zeig, kam, laengen, ORT, schirm, get ok() { return ok; }, get nacht() { return nachtW; }, set schatten(v) { schatten = v; }, set tagModus(v) { tagModus = v; },
-    schnitt(an) { kam.schnittZ = an ? 1 : 0; if (an) { kam.vor = kam.vor || [kam.zx, kam.zz, kam.zd]; kam.folge = null; kam.zx = 0; kam.zz = BZ + 2; kam.zd = 158; } else if (kam.vor) { [kam.zx, kam.zz, kam.zd] = kam.vor; kam.vor = null; } }, folgen(k, i) { kam.folge = [k, i]; kam.zd = Math.min(kam.zd, 85); } };
+  return { start, bild, groesse, schieben, zoomen, drehen, treffer, zeig, kam, laengen, ORT, schirm, get ok() { return ok; }, get nacht() { return nachtW; }, set schatten(v) { schatten = v; }, set tagModus(v) { tagModus = v; }, sparen(stufe) { rauchF = [1, .5, .2, .2, .2][stufe]; leuteF = [1, 1, 1, .6, .35][stufe]; },
+    schnitt(an) { kam.schnittZ = an ? 1 : 0; if (an) { kam.vor = kam.vor || [kam.zx, kam.zz, kam.zd]; kam.folge = null; kam.zx = 0; kam.zz = BZ + 2; kam.zd = Spiel.stFrei('silber') ? 180 : 158; } else if (kam.vor) { [kam.zx, kam.zz, kam.zd] = kam.vor; kam.vor = null; } }, folgen(k, i) { kam.folge = [k, i]; kam.zd = Math.min(kam.zd, 85); } };
 })();
