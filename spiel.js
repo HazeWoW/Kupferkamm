@@ -44,6 +44,8 @@ const Spiel = (() => {
     const v = tempo(k), l = ladezeit(k), a = LAENGE[k].ab / v, r = LAENGE[k].zurueck / v, T = 2 * l + a + r;
     return { T, a: l / T, b: (l + a) / T, c: (2 * l + a) / T };
   }
+  // Erzhalde: zusätzlicher Platz für Erz an der Fabrik, aufgeteilt auf die Erze einer Bahn
+  const kapVon = w => { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w); if (!x || x === 'kohle' || x === 'wasser') return kap(); const k = liVon(x), n = Object.keys(STOLLEN).filter(y => stFrei(y) && liVon(y) === k).length || 1; return kap() + Math.floor(V.haldeZuege * zugKap(k) / n); };
   const bahnLeistung = k => zugKap(k) * s.li[k].zuege / fahrplan(k).T;
   const fabrikTempo = k => stufe10(s.ge[REZEPTE[k].g]) * (1 + .01 * (s.re[k].lvl - 1)) * (1 + .08 * rang('f_riemen')) * (1 + stadtBonus()) * endlos() * V.fabrikFaktor;
   // Stadtbahn: bringt Arbeiter, je besser ausgebaut, desto schneller alle Fabriken
@@ -198,6 +200,27 @@ const Spiel = (() => {
     if ((bedUhr -= dt) <= 0) { bedUhr = 30; autoBed = {}; for (const A of s.auto) { const x = autoSuche(A).ziel; if (x && !s.pins.includes(x.key)) for (const w in x.w) autoBed[w] = (autoBed[w] || 0) + x.w[w]; } }
   }
 
+  /* ---------- Engpass: was fährt eine Bahn wirklich, und was bremst sie ---------- */
+  function werkGrund(w) {          // warum die Fabrik ein Erz nicht schneller verarbeitet
+    const k = Object.keys(REZEPTE).find(k => reFrei(k) && REZEPTE[k].e[w]); if (!k) return ''; const r = s.re[k], g = GEBAEUDE[REZEPTE[k].g].n;
+    if (!r.aktiv) return `Fertigung von ${WAREN[k].n} ist aus`;
+    if (druck.wert < .995) return 'zu wenig Dampf für die Fabriken';
+    if (r.fehlt && r.fehlt !== w) return `${WAREN[k].n} wartet auf ${WAREN[r.fehlt].n}`;
+    return g + ' ausbauen';
+  }
+  function engpass(k) {
+    const L = s.li[k], n = L.letzteL || [], ist = n.length ? n.reduce((a, b) => a + b, 0) / n.length * L.zuege / fahrplan(k).T : null, G = L.grund || {}; let text = '', warn = true;
+    if (G.art === 'platz') { if (k === 'kohle' || k === 'wasser') { text = 'Der Vorrat am Kesselhaus ist voll, mehr wird gerade nicht gebraucht.'; warn = false; } else text = `Erzplatz voll (${G.w.map(w => WAREN[w].n).join(', ')}): ${[...new Set(G.w.map(werkGrund))].filter(Boolean).join(', ')}.`; }
+    else if (G.art === 'wenig') { text = k === 'handel' ? 'Es liegt nicht genug Ware auf der Rampe.' : 'Es liegt nicht genug in den Bunkern, um den Zug zu füllen.'; warn = false; }
+    return { ist, text, warn, art: G.art };
+  }
+  function bunkerGrund(x) {
+    const k = liVon(x), G = s.li[k].grund || {}, w = STOLLEN[x].w;
+    if (G.art === 'platz' && G.w.includes(w)) return k === 'kohle' || k === 'wasser' ? 'Bunker voll: Das Kesselhaus braucht gerade nicht mehr.' : `Bunker voll: Der Erzplatz an der Fabrik ist voll, ${werkGrund(w)}.`;
+    if (G.art === 'voll') return `Bunker voll: Die ${LINIEN[k].n} schafft nicht mehr.`;
+    return 'Bunker voll, bis der nächste Zug kommt. Ein größerer Bunker hilft.';
+  }
+
   /* ---------- Messung: was wurde in der letzten Minute wirklich gefertigt ---------- */
   const mess = { b: [], jetzt: {}, zeit: 0, knapp: {} };
   function fertigung(k) {
@@ -220,6 +243,7 @@ const Spiel = (() => {
   function chronik(t) { s.chronik.unshift([Date.now(), t]); s.chronik.length = Math.min(s.chronik.length, 60); }
 
   /* ---------- Ein Zeitschritt (dt in Sekunden, höchstens 5) ---------- */
+  const merkeLadung = (L, n) => { L.letzteL = [...(L.letzteL || []), Math.round(n)].slice(-4); };
   let detailUhr = 0;
   function tick(dt) {
     const K = kap(), pn = {}; if (s.pins.length) for (const w in WAREN) pn[w] = vorgemerkt(w);
@@ -236,21 +260,23 @@ const Spiel = (() => {
           if (k === 'handel') {
             L.geld = L.geld || [];
             if (art === 'l') { let platz = zugKap(k); for (const w in Z) platz -= Z[w];
-              for (const w of WERT) { const n = Math.min(platz, Math.floor(s.rampe[w] || 0)); if (n > 0) { s.rampe[w] -= n; platz -= n; Z[w] = (Z[w] || 0) + n; } } }
-            else if (art === 'e') { let g = 0, n = 0; for (const w in Z) { g += Z[w] * preis(w) * (1 + V.handelPlus / 100); n += Z[w]; delete Z[w]; } L.geld[i] = (L.geld[i] || 0) + g; ep(L, n, LINIEN[k].n); }
+              for (const w of WERT) { const n = Math.min(platz, Math.floor(s.rampe[w] || 0)); if (n > 0) { s.rampe[w] -= n; platz -= n; Z[w] = (Z[w] || 0) + n; } } L.grund = { art: platz < 1 ? 'voll' : 'wenig' }; }
+            else if (art === 'e') { let g = 0, n = 0; for (const w in Z) { g += Z[w] * preis(w) * (1 + V.handelPlus / 100); n += Z[w]; delete Z[w]; } L.geld[i] = (L.geld[i] || 0) + g; merkeLadung(L, n); ep(L, n, LINIEN[k].n); }
             else { const g = L.geld[i] || 0; L.geld[i] = 0; L.fahrten++; s.stat.fahrten++; if (g) { gutschrift(g); L.letzte = g; } }
             continue;
           }
           if (art === 'l') {
             let platz = zugKap(k); for (const w in Z) platz -= Z[w];
             // Zuerst das Erz laden, das in der Fabrik am knappsten ist
-            const q = Object.keys(STOLLEN).filter(x => stFrei(x) && liVon(x) === k && s.st[x].vorrat >= 1).sort((x, y) => menge(STOLLEN[x].w) / K - menge(STOLLEN[y].w) / K);
+            const q = Object.keys(STOLLEN).filter(x => stFrei(x) && liVon(x) === k && s.st[x].vorrat >= 1).sort((x, y) => menge(STOLLEN[x].w) / kapVon(STOLLEN[x].w) - menge(STOLLEN[y].w) / kapVon(STOLLEN[y].w));
             const teil = q.length ? platz / q.length : 0;
-            for (let r = 0; r < 2; r++) for (const x of q) { const n = Math.floor(Math.min(r ? platz : teil, platz, s.st[x].vorrat, Math.max(0, K - menge(STOLLEN[x].w) - (Z[STOLLEN[x].w] || 0)))); if (n > 0) { s.st[x].vorrat -= n; platz -= n; Z[STOLLEN[x].w] = (Z[STOLLEN[x].w] || 0) + n; } }
+            for (let r = 0; r < 2; r++) for (const x of q) { const n = Math.floor(Math.min(r ? platz : teil, platz, s.st[x].vorrat, Math.max(0, kapVon(STOLLEN[x].w) - menge(STOLLEN[x].w) - (Z[STOLLEN[x].w] || 0)))); if (n > 0) { s.st[x].vorrat -= n; platz -= n; Z[STOLLEN[x].w] = (Z[STOLLEN[x].w] || 0) + n; } }
+            const zu = q.filter(x => s.st[x].vorrat >= 1 && kapVon(STOLLEN[x].w) - menge(STOLLEN[x].w) - (Z[STOLLEN[x].w] || 0) < 1).map(x => STOLLEN[x].w);
+            L.grund = platz < Math.max(1, zugKap(k) * .03) ? { art: 'voll' } : zu.length ? { art: 'platz', w: zu } : { art: 'wenig' };
           } else {
             let ges = 0;
-            for (const w in Z) { const n = Math.min(Z[w], Math.max(0, K - menge(w))); s.lager[w] = menge(w) + n; Z[w] -= n; ges += n; if (Z[w] > 0) { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w); s.st[x].vorrat += Z[w]; } delete Z[w]; }
-            L.fahrten++; s.stat.fahrten++; ep(L, ges, LINIEN[k].n);
+            for (const w in Z) { const n = Math.min(Z[w], Math.max(0, kapVon(w) - menge(w))); s.lager[w] = menge(w) + n; Z[w] -= n; ges += n; if (Z[w] > 0) { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w); s.st[x].vorrat += Z[w]; } delete Z[w]; }
+            merkeLadung(L, ges); L.fahrten++; s.stat.fahrten++; ep(L, ges, LINIEN[k].n);
           }
         }
       }
@@ -342,7 +368,7 @@ const Spiel = (() => {
   function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
     return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
 
-  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
     set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
     werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
 })();

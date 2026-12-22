@@ -1,12 +1,13 @@
 :root{--tief:#102423;--platte:#183533;--feld:#214441;--rand:#355e59;--messing:#d9ab52;--kupfer:#d07a48;--creme:#f4e8cd;--matt:#a9bfb4;--rot:#e8694c;--gut:#7fc4a4;
 --titel:Copperplate,"Copperplate Gothic Light","Palatino Linotype",Georgia,serif;--unten:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--tief);color:var(--creme);font:15px/1.35 -apple-system,"Avenir Next",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+html,body{margin:0;height:var(--hoehe,100%);overflow:hidden;background:var(--tief);color:var(--creme);font:15px/1.35 -apple-system,"Avenir Next",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;position:absolute;top:0;left:0;width:100%}
+body{--oben:calc(env(safe-area-inset-top,0px) + 8px)}body.app{--oben:calc(env(safe-area-inset-top,0px) + 30px)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--messing);outline-offset:2px}
 [hidden]{display:none!important}
 #welt{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-#kopf{position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;right:10px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+#kopf{position:absolute;z-index:5;top:var(--oben);left:10px;right:10px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
 .kasse{background:var(--platte);border:1.5px solid var(--messing);border-radius:6px;padding:5px 12px 6px;min-width:118px;box-shadow:0 3px 10px #0006}
 .kasse small{display:block;font:11px var(--titel);color:var(--messing)}.kasse b{display:block;font-size:21px;line-height:1.1;font-variant-numeric:tabular-nums}.kasse span{font-size:12px;color:var(--gut)}
 .mitte{flex:1;display:flex;flex-direction:column;gap:5px;align-items:center;min-width:0}
@@ -15,7 +16,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid
 #mano{pointer-events:auto;width:66px;text-align:center}#mano svg{width:66px;display:block;filter:drop-shadow(0 3px 5px #0007)}#mano span{display:inline-block;margin-top:-6px;position:relative;background:var(--platte);border:1px solid var(--messing);border-radius:4px;padding:1px 6px;font-size:12px;font-variant-numeric:tabular-nums}
 #nadel{transform-origin:32px 32px;transition:transform .5s}
 #mano.warn span{background:#6d2a1d;border-color:var(--rot)}
-#meld{position:absolute;z-index:30;top:calc(env(safe-area-inset-top,0px) + 96px);left:14px;right:14px;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#meld{position:absolute;z-index:30;top:calc(var(--oben) + 88px);left:14px;right:14px;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 #meld div{background:var(--platte);border:1.5px solid var(--messing);border-radius:6px;padding:8px 13px;font-size:14px;max-width:100%;box-shadow:0 4px 14px #0008;animation:rein .22s ease-out}
 #meld div.warn{border-color:var(--rot);background:#4a211a}
 @keyframes rein{from{opacity:0;transform:translateY(-8px)}}

@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -15,6 +15,7 @@ const STANDARD = {
   forschungFaktor: 1,    // Dauer der Forschung (2 = doppelt so lang)
   minDruck: 35,          // Tempo ohne Dampf in Prozent
   handDampf: 14,         // Dampf ohne Kohle
+  haldeZuege: 2,         // Erzhalde an der Fabrik: Platz für so viele volle Züge
   lagerBasis: 60,        // Lagerplatz je Ware am Anfang
   offlineStd: 24,        // so viele Stunden wird offline produziert
   offlineProzent: 100,   // Ertrag offline
@@ -32,7 +33,7 @@ const STANDARD = {
 /* ========================================================= */
 
 const STANDARD_INFO = [
-  ['Wirtschaft', [['preisFaktor','Verkaufspreise ×'],['kostenFaktor','Kosten ×'],['handelPlus','Aufschlag Handelsbahn (%)'],['lagerBasis','Lagerplatz am Anfang'],['epFaktor','Erfahrung ×']]],
+  ['Wirtschaft', [['preisFaktor','Verkaufspreise ×'],['kostenFaktor','Kosten ×'],['handelPlus','Aufschlag Handelsbahn (%)'],['lagerBasis','Lagerplatz am Anfang'],['haldeZuege','Erzhalde (volle Züge)'],['epFaktor','Erfahrung ×']]],
   ['Tempo', [['foerderFaktor','Förderung ×'],['fabrikFaktor','Fabriken ×'],['bahnFaktor','Bahnen ×'],['forschungFaktor','Forschungsdauer ×']]],
   ['Dampf', [['minDruck','Mindesttempo ohne Dampf (%)'],['handDampf','Dampf ohne Kohle']]],
   ['Automaten', [['autoStart','Minuten je Einkauf, Stufe 1'],['autoEnde','Minuten je Einkauf, Stufe 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoMax','Automaten höchstens']]],
