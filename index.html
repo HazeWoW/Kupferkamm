@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kupferkamm</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kupferkamm"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16302f"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="stil.css"></head><body>
+<canvas id="welt"></canvas>
+<header id="kopf"><div class="kasse" id="kasse"><small>Kronen</small><b id="kr">0</b><span id="min"></span></div>
+<div class="mitte" id="chips"></div>
+<button id="mano" aria-label="Dampfdruck"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#cf9f45"/><circle cx="32" cy="32" r="26" fill="#f3e6c6"/><path d="M14.7 42 A20 20 0 0 1 14.7 22" stroke="#b5402c" stroke-width="5" fill="none"/><path d="M18 17.7 A20 20 0 0 1 32 12" stroke="#d29a3a" stroke-width="5" fill="none"/><path d="M36 12.4 A20 20 0 0 1 49.3 42" stroke="#3f8674" stroke-width="5" fill="none"/><g id="nadel"><path d="M30.4 36 L32 14 L33.6 36Z" fill="#33211a"/></g><circle cx="32" cy="32" r="4" fill="#8a4a2a"/></svg><span id="druck">100 %</span></button></header>
+<div id="meld" aria-live="polite"></div>
+<section id="blatt" hidden><div id="btitel"><h2></h2><button id="zu" aria-label="Schließen">✕</button></div><div id="inhalt"></div></section>
+<nav id="leiste"></nav>
+<div id="dialog" hidden></div>
+<script src="daten.js"></script><script src="spiel.js"></script><script src="welt.js"></script><script src="oberflaeche.js"></script>
+</body></html>

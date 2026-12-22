@@ -1,0 +1,248 @@
+'use strict';
+/* Kupferkamm – Spiellogik (ohne Anzeige) */
+const Spiel = (() => {
+  let V = { ...STANDARD }, vPreis = {}, vZeit = {}, vFo = {};   // Werte aus der Verwaltung
+  let s = null, melden = () => {}, still = false;
+  const druck = { wert: 1, dampf: 10, bedarf: 0, kohleFehlt: false, wasserFehlt: false };
+  const einnahmen = []; let einPuffer = 0, einZeit = 0;
+
+  const neu = () => ({
+    v: 1, kr: 15, lager: { eisenbarren: 6 }, reserve: {}, pins: [], kessel: 0, lagerLvl: 0, fo: {}, laufend: [], details: 0,
+    st: Object.fromEntries(Object.keys(STOLLEN).map(k => [k, { leute: 1, bohrer: 0, bunker: 0, ep: 0, lvl: 1, vorrat: 0 }])),
+    li: Object.fromEntries(Object.keys(LINIEN).map(k => [k, { lok: 0, wag: 2, gr: 0, lade: 0, zuege: 1, phase: 0, ladung: [{}], ep: 0, lvl: 1, fahrten: 0 }])),
+    re: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, { aktiv: true, p: 0, ep: 0, lvl: 1, n: 0, bank: {} }])),
+    ge: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 0])),
+    stat: { start: Date.now(), kr: 0, erz: 0, fahrten: 0, gebaut: 0, forschungen: 0 }, chronik: [], t: Date.now(), prestige: {}
+  });
+
+  /* ---------- Hilfen ---------- */
+  const rang = id => s.fo[id] || 0;
+  const frei = d => !d.fo || rang(d.fo) > 0;
+  const stFrei = k => frei(STOLLEN[k]), liFrei = k => frei(LINIEN[k]), geFrei = k => frei(GEBAEUDE[k]), reFrei = k => frei(REZEPTE[k]);
+  const wareFrei = w => WAREN[w].roh ? Object.keys(STOLLEN).some(k => STOLLEN[k].w === w && stFrei(k)) : reFrei(w);
+  const stufe10 = l => (1 + .1 * l) * Math.pow(1.25, Math.floor(l / 10));   // Ausbau: +10 % je Stufe, alle 10 Stufen ×1,25
+  const epBedarf = l => 30 * Math.pow(l, 1.7) * Math.pow(1.04, l);
+  const endlos = () => 1 + .02 * rang('l_endlos');
+  const menge = w => s.lager[w] || 0;
+  const kap = () => Math.floor(V.lagerBasis * Math.pow(1.3, s.lagerLvl));
+  const preis = w => (vPreis[w] ?? WAREN[w].preis ?? 0) * V.preisFaktor * (1 + .06 * rang('f_handel')) * endlos();
+  const rezZeit = k => vZeit[k] ?? REZEPTE[k].t;
+
+  const foerder = k => { const d = STOLLEN[k], a = s.st[k];
+    return d.rate * a.leute * stufe10(a.bohrer) * (1 + .01 * (a.lvl - 1)) * (1 + .1 * rang('b_spreng')) * endlos() * V.foerderFaktor; };
+  const bunkerKap = k => Math.floor(40 * Math.pow(1.4, s.st[k].bunker) * (1 + .5 * rang('b_bunker')) * (STOLLEN[k].li === 'erz' ? 1 : 1.5));
+  const maxWag = () => 4 + 2 * rang('s_waggon');
+  const maxZug = () => 1 + (rang('s_ausweich') ? 1 : 0) + (rang('s_block') ? 1 : 0);
+  const zugKap = k => Math.floor(s.li[k].wag * 6 * Math.pow(1.18, s.li[k].gr) * (1 + .01 * (s.li[k].lvl - 1)));
+  let LAENGE = { erz: { ab: 150, zurueck: 45 }, kohle: { ab: 70, zurueck: 290 }, wasser: { ab: 95, zurueck: 150 } };
+  const tempo = k => LINIEN[k].v * (1 + .05 * s.li[k].lok) * (1 + .003 * (s.li[k].lvl - 1)) * (1 + .08 * rang('s_lager')) * V.bahnFaktor;
+  const ladezeit = k => 9 * Math.pow(.94, s.li[k].lade);
+  function fahrplan(k) {           // Abschnitte einer Runde als Anteile 0..1
+    const v = tempo(k), l = ladezeit(k), a = LAENGE[k].ab / v, r = LAENGE[k].zurueck / v, T = 2 * l + a + r;
+    return { T, a: l / T, b: (l + a) / T, c: (2 * l + a) / T };
+  }
+  const bahnLeistung = k => zugKap(k) * s.li[k].zuege / fahrplan(k).T;
+  const fabrikTempo = k => stufe10(s.ge[REZEPTE[k].g]) * (1 + .01 * (s.re[k].lvl - 1)) * (1 + .08 * rang('f_riemen')) * endlos() * V.fabrikFaktor;
+  const dampfBedarf = k => REZEPTE[k].d * Math.pow(fabrikTempo(k), .75) * Math.pow(.94, rang('d_isol'));
+  const kesselDampf = () => liFrei('kohle') ? 9 * (s.kessel + 1) * Math.pow(1.2, Math.floor(s.kessel / 10)) * (1 + .12 * rang('d_druck')) : 0;
+  const plaetze = () => 1 + (rang('l_platz2') ? 1 : 0) + (rang('l_platz3') ? 1 : 0);
+  const fortschritt = () => {
+    let p = s.kessel * .5 + s.lagerLvl * .5;
+    for (const k in s.st) p += s.st[k].lvl - 1 + (s.st[k].leute - 1 + s.st[k].bohrer + s.st[k].bunker) * .5;
+    for (const k in s.li) p += s.li[k].lvl - 1 + (s.li[k].lok + s.li[k].wag - 2 + s.li[k].gr + s.li[k].lade) * .5;
+    for (const k in s.re) p += s.re[k].lvl - 1;
+    for (const k in s.ge) p += s.ge[k] * .5;
+    for (const k in s.fo) p += s.fo[k] * 2;
+    return p;
+  };
+
+  /* ---------- Ausbauten ---------- */
+  const g = (b, f, l) => b * Math.pow(f, l);
+  function ausbau(key) {           // liefert {n, stufe, max, kr, w, wirkung}
+    const [a, b, c] = key.split('.');
+    let r;
+    if (a === 'st') { const d = STOLLEN[b], x = s.st[b];
+      if (c === 'leute') r = { n: d.leute + ' einstellen', l: x.leute, max: 12, kr: g(d.k, 1.62, x.leute - 1), w: {} };
+      if (c === 'bohrer') r = { n: b === 'wasser' ? 'Stärkere Pumpen' : 'Bessere Bohrer', l: x.bohrer, kr: g(d.k * 2.6, 1.17, x.bohrer), w: x.bohrer >= 4 ? { zahnrad: Math.ceil(2 * Math.pow(1.13, x.bohrer - 4)) } : {} };
+      if (c === 'bunker') r = { n: b === 'wasser' ? 'Größeres Becken' : 'Größerer Bunker', l: x.bunker, kr: g(d.k * 2, 1.65, x.bunker), w: x.bunker >= 3 ? { eisenbarren: Math.ceil(8 * Math.pow(1.3, x.bunker - 3)) } : {} };
+    } else if (a === 'li') { const d = LINIEN[b], x = s.li[b];
+      if (c === 'lok') r = { n: 'Stärkere Lok', l: x.lok, max: 40, kr: g(d.k, 1.26, x.lok), w: x.lok >= 3 ? { zahnrad: Math.ceil(3 * Math.pow(1.14, x.lok - 3)), ...(x.lok >= 10 ? { kolben: Math.ceil(2 * Math.pow(1.13, x.lok - 10)) } : {}) } : {} };
+      if (c === 'wag') r = { n: 'Waggon anhängen', l: x.wag, max: 12, dmax: maxWag(), kr: g(d.k * 1.6, 1.95, x.wag - 2), w: { eisenbarren: Math.ceil(6 * Math.pow(1.35, x.wag - 2)) } };
+      if (c === 'gr') r = { n: 'Größere Waggons', l: x.gr, kr: g(d.k * 2, 1.24, x.gr), w: x.gr >= 3 ? { [x.gr >= 8 ? 'messing' : 'eisenbarren']: Math.ceil((x.gr >= 8 ? 6 : 12) * Math.pow(1.14, x.gr >= 8 ? x.gr - 8 : x.gr - 3)) } : {} };
+      if (c === 'lade') r = { n: 'Schneller verladen', l: x.lade, max: 12, kr: g(d.k * 2.5, 1.6, x.lade), w: x.lade >= 2 ? { zahnrad: Math.ceil(4 * Math.pow(1.3, x.lade - 2)) } : {} };
+      if (c === 'zug') r = { n: 'Weiterer Zug', l: x.zuege, max: 3, dmax: maxZug(), kr: g(Math.max(d.k * 60, 18000), 14, x.zuege - 1), w: { kolben: 15 * x.zuege * x.zuege, rohr: 40 * x.zuege } };
+    } else if (a === 'ge') { const d = GEBAEUDE[b], l = s.ge[b];
+      r = { n: 'Werk ausbauen', l, kr: g(d.k, 1.17, l), w: l >= 3 ? { [d.mat]: Math.ceil(5 * Math.pow(1.11, l - 3)) } : {} };
+    } else if (a === 'kessel') r = { n: 'Kessel ausbauen', l: s.kessel, kr: g(700, 1.2, s.kessel), w: { rohr: Math.ceil(4 * Math.pow(1.12, s.kessel)) } };
+    else if (a === 'lager') r = { n: 'Lager vergrößern', l: s.lagerLvl, kr: g(60, 1.75, s.lagerLvl), w: {} };
+    else if (a === 'fo') { const d = FORSCHUNG[b], l = rang(b);
+      r = { n: d.n, l, max: d.r === 0 ? undefined : (d.r || 1), kr: d.kr * Math.pow(2.3, l), w: Object.fromEntries(Object.entries(d.w).map(([k, v]) => [k, Math.ceil(v * Math.pow(1.45, l))])) };
+    }
+    r.kr = Math.ceil(r.kr * V.kostenFaktor);
+    for (const w in r.w) if (!wareFrei(w)) delete r.w[w];
+    r.fertig = r.max !== undefined && r.l >= r.max;
+    return r;
+  }
+  function grund(key) {            // warum es gerade nicht geht ('' = geht)
+    const a = ausbau(key), t = key.split('.');
+    if (a.fertig) return 'Voll ausgebaut';
+    if (a.dmax !== undefined && a.l >= a.dmax) return t[2] === 'wag' ? 'Erst „Längere Züge“ forschen' : (a.l < 2 ? 'Erst „Ausweichgleise“ forschen' : 'Erst „Blocksignale“ forschen');
+    if (t[0] === 'fo') {
+      if (s.laufend.some(x => x.id === t[1])) return 'Läuft gerade';
+      const f = (FORSCHUNG[t[1]].v || []).filter(v => !rang(v)); if (f.length) return 'Braucht ' + f.map(v => FORSCHUNG[v].n).join(', ');
+      if (s.laufend.length >= plaetze()) return 'Alle Zeichenbretter belegt';
+    }
+    for (const w in a.w) if (a.w[w] > kap()) return 'Lager zu klein: ' + zahl(a.w[w]) + ' Plätze nötig, ' + zahl(kap()) + ' da';
+    const f = []; if (s.kr < a.kr) f.push(zahl(a.kr - s.kr) + ' Kronen');
+    for (const w in a.w) if (menge(w) < a.w[w]) f.push(zahl(Math.ceil(a.w[w] - menge(w))) + ' ' + WAREN[w].n);
+    return f.length ? 'Es fehlen ' + f.join(', ') : '';
+  }
+  function kaufen(key) {
+    const gr = grund(key); if (gr) return gr;
+    const a = ausbau(key), [t, b, c] = key.split('.');
+    s.kr -= a.kr; for (const w in a.w) s.lager[w] -= a.w[w];
+    if (t === 'st') s.st[b][c]++;
+    if (t === 'li') { if (c === 'zug') { s.li[b].zuege++; s.li[b].ladung.push({}); } else s.li[b][c]++; }
+    if (t === 'ge') s.ge[b]++;
+    if (t === 'kessel') s.kessel++;
+    if (t === 'lager') s.lagerLvl++;
+    if (t === 'fo') { const d = foDauer(b); s.laufend.push({ id: b, rest: d, dauer: d }); }
+    s.pins = s.pins.filter(p => p !== key);
+    detailsPruefen(); return '';
+  }
+  const foDauer = id => Math.max(5, (vFo[id] ?? FORSCHUNG[id].m) * 60 * Math.pow(1.4, rang(id)) * Math.pow(.95, rang('l_methode')) * V.forschungFaktor);
+
+  /* ---------- Vormerken und Rücklagen ---------- */
+  function pin(key) { const i = s.pins.indexOf(key); if (i >= 0) s.pins.splice(i, 1); else s.pins.push(key); }
+  function vorgemerkt(w) { let n = 0; for (const p of s.pins) { const a = ausbau(p); if (!a.fertig) n += a.w[w] || 0; } return n; }
+  
+  const ruecklage = (w, pn = vorgemerkt(w)) => Math.min(kap(), Math.max(Math.floor(kap() * (s.reserve[w] ?? .1)), pn));
+
+  function verkaufen(w, n) { n = Math.min(n, menge(w)); if (n <= 0) return 0; const k = n * preis(w); s.lager[w] -= n; s.kr += k; s.stat.kr += k; einPuffer += k; return k; }
+
+  /* ---------- Erfahrung ---------- */
+  function ep(o, n, name) {
+    o.ep += n * V.epFaktor; let b;
+    while (o.ep >= (b = epBedarf(o.lvl))) { o.ep -= b; o.lvl++; melden('stufe', name + ' ist jetzt Stufe ' + o.lvl); }
+  }
+  function detailsPruefen() {
+    const p = fortschritt();
+    while (s.details < DETAILS.length && p >= detailSchwelle(s.details)) { const n = DETAILS[s.details++][0]; chronik('Neu im Tal: ' + n); melden('detail', 'Neu im Tal: ' + n); }
+  }
+  function chronik(t) { s.chronik.unshift([Date.now(), t]); s.chronik.length = Math.min(s.chronik.length, 60); }
+
+  /* ---------- Ein Zeitschritt (dt in Sekunden, höchstens 5) ---------- */
+  let detailUhr = 0;
+  function tick(dt) {
+    const K = kap(), pn = {}; if (s.pins.length) for (const w in WAREN) pn[w] = vorgemerkt(w);
+    for (const k in STOLLEN) if (stFrei(k)) { const a = s.st[k], n = Math.max(0, Math.min(foerder(k) * dt, bunkerKap(k) - a.vorrat)); a.vorrat += n; a.steht = n < 1e-9; s.stat.erz += n; ep(a, n * 2, STOLLEN[k].n); }
+    // Bahnen
+    for (const k in LINIEN) if (liFrei(k)) {
+      const L = s.li[k], f = fahrplan(k), d = Math.min(.999, dt / f.T), ph0 = L.phase; L.phase = (ph0 + d) % 1;
+      for (let i = 0; i < L.zuege; i++) {
+        const p = (ph0 + i / L.zuege) % 1, trifft = x => (x > p && x <= p + d) || (x + 1 > p && x + 1 <= p + d);
+        const ord = [['l', f.a], ['e', f.c]].filter(x => trifft(x[1])).sort((x, y) => ((x[1] - p + 1) % 1) - ((y[1] - p + 1) % 1));
+        for (const [art] of ord) {
+          const Z = L.ladung[i];
+          if (art === 'l') {
+            let platz = zugKap(k); for (const w in Z) platz -= Z[w];
+            // Zuerst das Erz laden, das in der Fabrik am knappsten ist
+            const q = Object.keys(STOLLEN).filter(x => STOLLEN[x].li === k && stFrei(x) && s.st[x].vorrat >= 1).sort((x, y) => menge(STOLLEN[x].w) / K - menge(STOLLEN[y].w) / K);
+            const teil = q.length ? platz / q.length : 0;
+            for (let r = 0; r < 2; r++) for (const x of q) { const n = Math.floor(Math.min(r ? platz : teil, platz, s.st[x].vorrat, Math.max(0, K - menge(STOLLEN[x].w) - (Z[STOLLEN[x].w] || 0)))); if (n > 0) { s.st[x].vorrat -= n; platz -= n; Z[STOLLEN[x].w] = (Z[STOLLEN[x].w] || 0) + n; } }
+          } else {
+            let ges = 0;
+            for (const w in Z) { const n = Math.min(Z[w], Math.max(0, K - menge(w))); s.lager[w] = menge(w) + n; Z[w] -= n; ges += n; if (Z[w] > 0) { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w); s.st[x].vorrat += Z[w]; } delete Z[w]; }
+            L.fahrten++; s.stat.fahrten++; ep(L, ges, LINIEN[k].n);
+          }
+        }
+      }
+    }
+    // Dampf
+    let bed = 0; for (const k in REZEPTE) if (s.re[k].an) bed += dampfBedarf(k);
+    let dampf = V.handDampf; druck.kohleFehlt = druck.wasserFehlt = false;
+    if (liFrei('kohle')) {
+      const soll = Math.max(0, bed - dampf), kd = kesselDampf(), w = liFrei('wasser');
+      let aus = Math.min(soll, kd * (w ? 2 : 1));
+      if (w && aus > kd) { const nutz = Math.min(aus - kd, menge('wasser') / (.012 * dt)); if (nutz < aus - kd - 1e-6) druck.wasserFehlt = true; aus = kd + nutz; s.lager.wasser = menge('wasser') - nutz * .012 * dt; }
+      const geht = Math.min(aus, menge('kohle') / (.009 * dt)); if (geht < aus - 1e-6) druck.kohleFehlt = true;
+      s.lager.kohle = menge('kohle') - geht * .009 * dt; dampf += geht; druck.max = V.handDampf + kd * (w ? 2 : 1);
+    } else druck.max = dampf;
+    druck.dampf = dampf; druck.bedarf = bed; druck.wert = bed > 0 ? Math.min(1, dampf / bed) : 1;
+    const pf = Math.max(V.minDruck / 100, druck.wert);
+    // Fabriken
+    // Material gerecht auf die Werkbänke verteilen, damit keine Fertigung einer anderen alles wegnimmt
+    const wunsch = {};
+    for (const k in REZEPTE) if (reFrei(k) && s.re[k].aktiv) for (const w in REZEPTE[k].e) {
+      const e = REZEPTE[k].e[w], soll = e * Math.max(2, Math.ceil(dt * fabrikTempo(k) / rezZeit(k)) + 1), f = soll - (s.re[k].bank[w] || 0);
+      if (f > 0) (wunsch[w] = wunsch[w] || []).push([k, f]);
+    }
+    for (const w in wunsch) {
+      let da = menge(w) - Math.min(pn[w] || 0, K * .9); if (da <= 0) continue;
+      const q = wunsch[w].sort((a, b) => a[1] - b[1]); let v = q.length;
+      for (const [k, f] of q) { const n = Math.min(f, da / v--); da -= n; s.re[k].bank[w] = (s.re[k].bank[w] || 0) + n; s.lager[w] -= n; }
+    }
+    for (const k in REZEPTE) if (reFrei(k)) {
+      const r = s.re[k], d = REZEPTE[k]; let n = Infinity; r.fehlt = null; r.an = false;
+      if (!r.aktiv) { for (const w in r.bank) { s.lager[w] = menge(w) + r.bank[w]; } r.bank = {}; continue; }
+      for (const w in d.e) { const m = Math.floor((r.bank[w] || 0) / d.e[w] + 1e-6); if (m < n) { n = m; if (m < 1) r.fehlt = w; } }
+      r.an = n >= 1; if (!r.an) continue;
+      r.p += dt * pf * fabrikTempo(k) / rezZeit(k);
+      const m = Math.min(Math.floor(r.p), n, Math.max(0, Math.floor(K - menge(k))));
+      if (m > 0) { for (const w in d.e) r.bank[w] = Math.max(0, r.bank[w] - m * d.e[w]); s.lager[k] = menge(k) + m; r.p = Math.min(r.p - m, 1); r.n += m; s.stat.gebaut += m; ep(r, m * d.t, WAREN[k].n + '-Fertigung'); }
+      else r.p = Math.min(r.p, 1);
+    }
+    // Verkauf ab Werk: alles über der Rücklage
+    for (const w in WAREN) if (WAREN[w].preis && menge(w) > 0) { const u = Math.floor(menge(w) - ruecklage(w, pn[w] || 0)); if (u > 0) verkaufen(w, u); }
+    // Forschung
+    for (const x of s.laufend) x.rest -= dt;
+    forschungFertig();
+    einZeit += dt; if (einZeit >= 5) { einnahmen.push(einPuffer / einZeit); if (einnahmen.length > 24) einnahmen.shift(); einPuffer = einZeit = 0; }
+    if ((detailUhr += dt) > 3) { detailUhr = 0; detailsPruefen(); }
+  }
+  function forschungFertig() {
+    for (const x of s.laufend.filter(x => x.rest <= 0)) {
+      s.laufend.splice(s.laufend.indexOf(x), 1); s.fo[x.id] = rang(x.id) + 1; s.stat.forschungen++;
+      const d = FORSCHUNG[x.id], t = 'Erforscht: ' + d.n + (d.r !== undefined ? ' ' + s.fo[x.id] : ''); chronik(t); melden('forschung', t, x.id);
+    }
+  }
+  const proMinute = () => einnahmen.length ? einnahmen.reduce((a, b) => a + b, 0) / einnahmen.length * 60 : 0;
+
+  /* ---------- Offline ---------- */
+  function nachholen(sek) {
+    if (sek < 5) return null;
+    const vor = { kr: s.stat.kr, fahrten: s.stat.fahrten, gebaut: s.stat.gebaut, n: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, s.re[k].n])) }, ereig = [], alt = melden;
+    melden = (a, t) => ereig.push([a, t]);
+    const wirk = Math.min(sek, V.offlineStd * 3600), eff = wirk * V.offlineProzent / 100;
+    // Forschung läuft in echter Zeit, die Produktion mit dem eingestellten Ertrag
+    const teil = V.offlineProzent / 100; let rest = wirk;
+    while (rest > 0) { const d = Math.min(5, rest); rest -= d; if (teil > 0) { for (const x of s.laufend) x.rest -= d * (1 - teil); tick(d * teil); } else { for (const x of s.laufend) x.rest -= d; } }
+    for (const x of s.laufend) x.rest -= sek - wirk; forschungFertig();
+    detailsPruefen(); melden = alt;
+    return { sek, wirk, eff, kr: s.stat.kr - vor.kr, fahrten: s.stat.fahrten - vor.fahrten, gebaut: Object.keys(REZEPTE).map(k => [k, s.re[k].n - vor.n[k]]).filter(x => x[1] > 0), ereig };
+  }
+
+  /* ---------- Laden und Sichern ---------- */
+  function laden(o) { const n = neu(); if (o && o.v) {
+      for (const k in n) if (o[k] !== undefined) n[k] = (typeof n[k] === 'object' && !Array.isArray(n[k]) && ['st', 'li', 're'].includes(k)) ? Object.fromEntries(Object.keys(n[k]).map(x => [x, { ...n[k][x], ...(o[k][x] || {}) }])) : (['ge', 'stat'].includes(k) ? { ...n[k], ...o[k] } : o[k]);
+      n.pins = n.pins.filter(p => { const [a, b] = p.split('.'); return a !== 'fo' || FORSCHUNG[b]; }); n.details = Math.min(n.details, DETAILS.length); n.laufend = n.laufend.filter(x => FORSCHUNG[x.id]);
+      for (const k in n.li) while (n.li[k].ladung.length < n.li[k].zuege) n.li[k].ladung.push({}); }
+    s = n; return s; }
+
+  function zahl(n) {
+    if (!isFinite(n)) return '–'; const a = Math.abs(n);
+    if (a < 1000) return (a < 10 && a % 1 ? n.toFixed(1) : Math.floor(n).toString()).replace('.', ',');
+    if (a < 1e5) return Math.floor(n).toLocaleString('de-DE');
+    const e = [[1e6, 'Mio.'], [1e9, 'Mrd.'], [1e12, 'Bio.'], [1e15, 'Brd.'], [1e18, 'Trio.']]; let x = e[0]; for (const y of e) if (a >= y[0]) x = y;
+    if (a < 1e6) return Math.floor(n / 1000).toLocaleString('de-DE') + ' Tsd.';
+    if (a >= 1e21) return n.toExponential(2).replace('.', ',');
+    return (n / x[0]).toFixed(n / x[0] < 100 ? 2 : 0).replace('.', ',') + ' ' + x[1];
+  }
+  function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
+    return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
+
+  return { get s() { return s; }, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+    set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
+    werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
+})();
+if (typeof module !== 'undefined') module.exports = Spiel;
