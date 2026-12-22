@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.3';
+const VERSION = '1.2.4';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -159,7 +159,7 @@ const DETAILS = [
   ['Telegrafenmast','mast',-22,33],['Ein neuer Arbeiter','mann'],['Wegweiser','schild',-1,46.2],
   ['Kiefern hinter der Fabrik','baum',32,31],['Laterne am Gleis','laterne',12,32.6],['Handkarren','karren',3,46.5],
   ['Pumpbrunnen','brunnen',-13,48.5],['Ein neuer Arbeiter','mann'],['Telegrafenmast','mast',-22,45],
-  ['Kohlenhaufen','haufen',-27,33],['Laterne am Platz','laterne',1,53.5],['Kieferngruppe','baum',-43,8],
+  ['Kohlenhaufen','haufen',-40.5,33],['Laterne am Platz','laterne',1,53.5],['Kieferngruppe','baum',-43,8],
   ['Großes Zahnrad als Denkmal','denkmal',16.5,44.2],['Ein neuer Arbeiter','mann'],['Rohrbrücke','rohrbruecke',10,43.8],
   ['Laterne am Kesselhaus','laterne',-24.5,36],['Kisten am Kontor','kisten',31.5,47],['Wasserturm','wasserturm',33.5,38],
   ['Kieferngruppe','baum',42,30],['Ein neuer Arbeiter','mann'],['Uhrturm','uhrturm',-15.5,54.3],
