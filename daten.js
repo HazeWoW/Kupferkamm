@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.5';
+const VERSION = '1.2.6';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -82,6 +82,10 @@ const GEBAEUDE = {
   glas:{n:'Glashütte',k:9000,fo:'f_glas',mat:'glas',kurz:'Glas'}
 };
 /* t = Sekunden je Stück, d = Dampfbedarf */
+// Öfen der Schmelzhütte: jeder mit eigenem Ausbau und Regler. k = Kosten am Anfang
+const OEFEN = {
+  eisenbarren:{n:'Eisenofen',k:6.25}, kupferbarren:{n:'Kupferofen',k:6.25}, messing:{n:'Messingofen',k:6.25}, silber:{n:'Silberofen',k:6.25}
+};
 const REZEPTE = {
   eisenbarren:{g:'schmelz',e:{eisenerz:2},t:6,d:2},
   kupferbarren:{g:'schmelz',e:{kupfererz:2},t:7,d:2,fo:'b_kupfer'},

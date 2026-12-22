@@ -12,7 +12,7 @@ const Spiel = (() => {
     st: Object.fromEntries(Object.keys(STOLLEN).map(k => [k, { leute: 1, bohrer: 0, bunker: 0, ep: 0, lvl: 1, vorrat: 0 }])),
     li: Object.fromEntries(Object.keys(LINIEN).map(k => [k, { lok: 0, wag: 2, gr: 0, lade: 0, zuege: 1, phase: 0, ladung: [{}], ep: 0, lvl: 1, fahrten: 0 }])),
     re: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, { aktiv: true, p: 0, ep: 0, lvl: 1, n: 0, bank: {} }])),
-    ge: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 0])), last: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 100])),
+    ge: Object.fromEntries(Object.keys(GEBAEUDE).map(k => [k, 0])), of: Object.fromEntries(Object.keys(OEFEN).map(k => [k, 0])), last: Object.fromEntries(Object.keys(REZEPTE).map(k => [k, 100])),
     stat: { start: Date.now(), kr: 0, erz: 0, fahrten: 0, gebaut: 0, forschungen: 0 }, chronik: [], t: Date.now(), prestige: {}
   });
 
@@ -47,19 +47,21 @@ const Spiel = (() => {
   // Erzhalde: zusätzlicher Platz für Erz an der Fabrik, aufgeteilt auf die Erze einer Bahn
   const kapVon = w => { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w); if (!x || x === 'kohle' || x === 'wasser') return kap(); const k = liVon(x), n = Object.keys(STOLLEN).filter(y => stFrei(y) && liVon(y) === k).length || 1; return kap() + Math.floor(V.haldeZuege * zugKap(k) / n); };
   const bahnLeistung = k => zugKap(k) * s.li[k].zuege / fahrplan(k).T;
-  const fabrikTempo = k => stufe10(s.ge[REZEPTE[k].g]) * (1 + .01 * (s.re[k].lvl - 1)) * (1 + .08 * rang('f_riemen')) * (1 + stadtBonus()) * endlos() * V.fabrikFaktor;
+  const ortName = k => OEFEN[k] ? OEFEN[k].n : GEBAEUDE[REZEPTE[k].g].n;
+  const fabrikTempo = k => stufe10(OEFEN[k] ? s.of[k] : s.ge[REZEPTE[k].g]) * (1 + .01 * (s.re[k].lvl - 1)) * (1 + .08 * rang('f_riemen')) * (1 + stadtBonus()) * endlos() * V.fabrikFaktor;
   // Stadtbahn: bringt Arbeiter, je besser ausgebaut, desto schneller alle Fabriken
   const stadtBonus = () => { if (!liFrei('stadt')) return 0; const x = s.li.stadt, p = Math.min(1, (x.lok + x.gr + x.lade + (x.wag - 2) * 2 + (x.zuege - 1) * 5) / 45); return (V.stadtMin + (Math.max(V.stadtMin, V.stadtMax) - V.stadtMin) * p) / 100; };
   const dampfBedarf = k => REZEPTE[k].d * Math.pow(fabrikTempo(k), .75) * Math.pow(.94, rang('d_isol'));
-  /* Auslastung: Regler je Fabrik, 100 = volle Kraft. tag = wie oft die Fertigung zuletzt wirklich lief (0..1) */
-  const last = k => (s.last[REZEPTE[k].g] ?? 100) / 100, laeuft = k => reFrei(k) && s.re[k].aktiv && last(k) > 0;
-  const dampfVoll = g => { let n = 0; for (const k in REZEPTE) if (REZEPTE[k].g === g && reFrei(k) && s.re[k].aktiv) n += dampfBedarf(k) * (s.re[k].tag ?? 1); return n; };   // Bedarf bei 100 %
-  const dampfVon = g => dampfVoll(g) * (s.last[g] ?? 100) / 100;
+  /* Auslastung: Regler je Ware, 100 = volle Kraft. tag = wie oft die Fertigung zuletzt wirklich lief (0..1) */
+  const last = k => (s.last[k] ?? 100) / 100, laeuft = k => reFrei(k) && s.re[k].aktiv && last(k) > 0;
+  const dampfRe = k => reFrei(k) && s.re[k].aktiv ? dampfBedarf(k) * (s.re[k].tag ?? 1) : 0;   // Bedarf einer Fertigung bei 100 %
+  const dampfVoll = g => { let n = 0; for (const k in REZEPTE) if (REZEPTE[k].g === g) n += dampfRe(k); return n; };
+  const dampfVon = g => { let n = 0; for (const k in REZEPTE) if (REZEPTE[k].g === g) n += dampfRe(k) * last(k); return n; };
   const dampfSumme = f => { let n = 0; for (const g in GEBAEUDE) if (geFrei(g)) n += f(g); return n; };
   const dampfDa = () => druck.kohleFehlt || druck.wasserFehlt ? druck.dampf : (druck.max || druck.dampf);
-  // Stellt alle Regler im gleichen Verhältnis so ein, dass der Dampf reicht. Abgeschaltete Fabriken bleiben aus.
+  // Stellt alle Regler im gleichen Verhältnis so ein, dass der Dampf reicht. Abgeschaltete Fertigungen bleiben aus.
   function anDampf() {
-    const G = Object.keys(GEBAEUDE).filter(g => geFrei(g) && s.last[g] > 0), da = dampfDa(), alt = { ...s.last }; if (!G.length) return;
+    const G = Object.keys(REZEPTE).filter(k => reFrei(k) && s.re[k].aktiv && s.last[k] > 0), da = dampfDa(), alt = { ...s.last }; if (!G.length) return;
     const bei = t => { for (const g of G) s.last[g] = Math.max(5, Math.min(100, Math.floor(alt[g] * t / 5 + 1e-6) * 5)); return dampfSumme(dampfVon) <= da + 1e-6; };
     let a = 0, b = 25; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (bei(m)) a = m; else b = m; } bei(a);
     for (const g of G.slice().sort((x, y) => s.last[x] / alt[x] - s.last[y] / alt[y])) if (s.last[g] < 100) { s.last[g] += 5; if (dampfSumme(dampfVon) > da + 1e-6) s.last[g] -= 5; }
@@ -94,6 +96,8 @@ const Spiel = (() => {
       if (c === 'zug') r = { n: 'Weiterer Zug', l: x.zuege, max: 3, dmax: maxZug(), kr: g(Math.max(d.k * 60, 18000), 14, x.zuege - 1), w: { kolben: 15 * x.zuege * x.zuege, rohr: 40 * x.zuege } };
     } else if (a === 'ge') { const d = GEBAEUDE[b], l = s.ge[b];
       r = { n: 'Werk ausbauen', l, kr: g(d.k, 1.17, l), w: l >= 3 ? { [d.mat]: Math.ceil(5 * Math.pow(1.11, l - 3)) } : {} };
+    } else if (a === 'of') { const l = s.of[b];
+      r = { n: OEFEN[b].n + ' ausbauen', l, kr: g(OEFEN[b].k, 1.17, l), w: l >= 3 ? { eisenbarren: Math.ceil(1.25 * Math.pow(1.11, l - 3)) } : {} };
     } else if (a === 'kessel') r = { n: 'Kessel ausbauen', l: s.kessel, kr: g(700, 1.2, s.kessel), w: { rohr: Math.ceil(4 * Math.pow(1.12, s.kessel)) } };
     else if (a === 'lager') r = { n: 'Lager vergrößern', l: s.lagerLvl, kr: g(60, 1.75, s.lagerLvl), w: {} };
     else if (a === 'stadt') { const d = STADT[b], l = s.stadt[b]; r = { n: d.n, l, max: d.max, kr: g(d.k, d.f, l), w: Object.fromEntries(d.w.filter(x => l >= x[3]).map(([w, n, f, ab]) => [w, Math.ceil(n * Math.pow(f, l - ab))])) }; }
@@ -127,6 +131,7 @@ const Spiel = (() => {
     if (t === 'st') s.st[b][c]++;
     if (t === 'li') { if (c === 'zug') { s.li[b].zuege++; s.li[b].ladung.push({}); } else s.li[b][c]++; }
     if (t === 'ge') s.ge[b]++;
+    if (t === 'of') { s.of[b]++; s.ge.schmelz = Math.max(...Object.values(s.of)); }   // das Gebäude sieht aus wie sein bester Ofen
     if (t === 'stadt') s.stadt[b]++;
     if (t === 'auto') s.auto.push({ aufgabe: '', rest: 0, uhr: 0, lvl: 1, ep: 0, n: 0, zuletzt: '' });
     if (t === 'kessel') s.kessel++;
@@ -159,7 +164,7 @@ const Spiel = (() => {
     if (!an) { if (!echt) return; s = echt; echt = null; melden = merk.m; einnahmen.splice(0, 99, ...merk.e); einPuffer = merk.p; return; }
     if (echt) return; echt = s; merk = { m: melden, e: einnahmen.slice(), p: einPuffer }; melden = () => {};
     s = neu(); for (const k in FORSCHUNG) s.fo[k] = FORSCHUNG[k].r || 1; s.details = DETAILS.length; for (const k in STADT) s.stadt[k] = STADT[k].max; s.auto = Array.from({ length: V.autoMax }, () => ({ aufgabe: '', rest: 0, uhr: 0, lvl: 50, ep: 0, n: 0, zuletzt: '' })); s.kessel = s.lagerLvl = 40; s.kr = 1e9;
-    for (const k in s.st) Object.assign(s.st[k], { leute: 12, bohrer: 45, bunker: 20, lvl: 60 }); for (const k in s.ge) s.ge[k] = 80;
+    for (const k in s.st) Object.assign(s.st[k], { leute: 12, bohrer: 45, bunker: 20, lvl: 60 }); for (const k in s.ge) s.ge[k] = 80; for (const k in s.of) s.of[k] = 80;
     for (const k in s.li) Object.assign(s.li[k], { lok: 28, wag: k === 'gipfel' ? 8 : 12, gr: 8, lade: 6, zuege: 3, ladung: [{}, {}, {}], lvl: 60, phase: .1 });
     for (const w in WAREN) s.lager[w] = kap() * .8; for (let i = 0; i < 400; i++) tick(1);
   }
@@ -172,13 +177,15 @@ const Spiel = (() => {
   function aufgaben() {
     const r = [['', 'Keine Aufgabe'], ['berg', 'Bergwerk ausbauen']];
     for (const k in LINIEN) if (liFrei(k)) r.push(['li.' + k, LINIEN[k].n + ' ausbauen']);
-    for (const k in GEBAEUDE) if (geFrei(k)) r.push(['ge.' + k, GEBAEUDE[k].n + ' ausbauen']);
+    for (const k in GEBAEUDE) if (geFrei(k)) { r.push(['ge.' + k, k === 'schmelz' ? 'Schmelzhütte: alle Öfen ausbauen' : GEBAEUDE[k].n + ' ausbauen']); if (k === 'schmelz') for (const o in OEFEN) if (reFrei(o)) r.push(['of.' + o, OEFEN[o].n + ' ausbauen']); }
     if (liFrei('kohle')) r.push(['kessel', 'Kessel ausbauen, wenn Dampf fehlt']);
     r.push(['lager', 'Lager vergrößern']); if (rang('s_stadt')) r.push(['stadt', 'Arbeiterstadt ausbauen']); r.push(['fo', 'Vorgemerkte Forschung starten']); return r;
   }
   function autoKeys(a) {
     if (a === 'berg') return Object.keys(STOLLEN).filter(stFrei).flatMap(k => ['leute', 'bohrer', 'bunker'].map(x => `st.${k}.${x}`));
     if (a.startsWith('li.')) return liFrei(a.slice(3)) ? ['lok', 'wag', 'gr', 'lade', 'zug'].map(x => a + '.' + x) : [];
+    if (a === 'ge.schmelz') return Object.keys(OEFEN).filter(reFrei).map(k => 'of.' + k);
+    if (a.startsWith('of.')) return reFrei(a.slice(3)) ? [a] : [];
     if (a.startsWith('ge.')) return geFrei(a.slice(3)) ? [a] : [];
     if (a === 'stadt') return rang('s_stadt') ? Object.keys(STADT).map(k => 'stadt.' + k) : [];
     if (a === 'fo') return s.pins.filter(p => p.startsWith('fo.'));
@@ -215,7 +222,7 @@ const Spiel = (() => {
 
   /* ---------- Engpass: was fährt eine Bahn wirklich, und was bremst sie ---------- */
   function werkGrund(w) {          // warum die Fabrik ein Erz nicht schneller verarbeitet
-    const k = Object.keys(REZEPTE).find(k => reFrei(k) && REZEPTE[k].e[w]); if (!k) return ''; const r = s.re[k], g = GEBAEUDE[REZEPTE[k].g].n;
+    const k = Object.keys(REZEPTE).find(k => reFrei(k) && REZEPTE[k].e[w]); if (!k) return ''; const r = s.re[k], g = ortName(k);
     if (!r.aktiv) return `Fertigung von ${WAREN[k].n} ist aus`;
     if (last(k) < 1) return last(k) ? `${g} ist auf ${Math.round(last(k) * 100)} % gedrosselt` : `${g} ist abgeschaltet`;
     if (druck.wert < .995) return 'zu wenig Dampf für die Fabriken';
@@ -243,6 +250,62 @@ const Spiel = (() => {
     for (const w in REZEPTE[k].e) reicht = Math.min(reicht, (Math.max(0, menge(w) - vorgemerkt(w)) + (r.bank[w] || 0)) / REZEPTE[k].e[w]);
     const kn = mess.knapp[k]; let knapp = ''; if (laeuft(k) && ist < soll * last(k) * .95) knapp = r.fehlt ? WAREN[r.fehlt].n : druck.wert < .995 ? 'Dampf' : kn && simUhr - kn[1] < 60 ? WAREN[kn[0]].n : '';
     return { ist, soll, reicht: Math.floor(reicht + 1e-6), knapp, last: Math.round(last(k) * 100), sperre: r.fehlt && vorgemerkt(r.fehlt) > 0 };
+  }
+
+  /* ---------- Ketten: was fließt im Dauerbetrieb, und wo hakt es (alles je Minute) ----------
+     M = gedachte Verbesserungen, z. B. { 'li.erz': 1.25 } */
+  // Verteilt S auf die Wünsche, keiner bekommt mehr als er will. rest = was übrig bleibt
+  function verteilen(S, W) { const q = W.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]), o = []; let v = q.length; for (const [w, i] of q) { const n = Math.min(w, S / v--); o[i] = n; S -= n; } return [o, Math.max(0, S)]; }
+  const RK = Object.keys(REZEPTE);
+  function fluss(M = {}) {
+    const m = k => M[k] || 1, F = {}, B = {}, A = {}, eng = {}, roh = {};
+    for (const x in STOLLEN) if (stFrei(x)) { const li = liVon(x), T = liFrei(li) ? fahrplan(li).T : 1e9, a = foerder(x) * 60, b = bunkerKap(x) * s.li[li].zuege / T * 60; eng[x] = b < a; F[STOLLEN[x].w] = Math.min(a, b) * m('st.' + x); (roh[li] = roh[li] || []).push(STOLLEN[x].w); }
+    for (const k in LINIEN) if (liFrei(k)) B[k] = bahnLeistung(k) * 60 * m('li.' + k);
+    const ab = {}; for (const k of ['kohle', 'wasser']) ab[k] = liFrei(k) ? Math.min(F[k] || 0, B[k]) : 0;
+    const kd = kesselDampf() * m('kessel'), da = V.handDampf + (liFrei('kohle') ? Math.min(kd + (liFrei('wasser') ? Math.min(kd, ab.wasser / .72) : 0), ab.kohle / .54) : 0);
+    const an = RK.filter(k => reFrei(k) && s.re[k].aktiv && (M['last.' + k] || last(k) > 0)), voll = {}, wer = {}; let C = {}, P = {}, G = {}, pf = 1, bed = 0;
+    const lk = k => M['last.' + k] ? 1 : last(k), mt = k => m(OEFEN[k] ? 'of.' + k : 'ge.' + REZEPTE[k].g);
+    for (const k of an) { voll[k] = fabrikTempo(k) / rezZeit(k) * 60 * lk(k) * mt(k); for (const w in REZEPTE[k].e) (wer[w] = wer[w] || []).push(k); }
+    const will = (k, w) => { let x = C[k]; for (const v in G[k]) if (v !== w) x = Math.min(x, G[k][v]); return x * REZEPTE[k].e[w]; };   // so viel von w kann k mit seinen anderen Zutaten brauchen
+    for (let o = 0; o < 12; o++) {
+      C = {}; P = {}; G = {}; for (const k of an) { P[k] = C[k] = voll[k] * pf; G[k] = {}; }
+      for (let i = 0; i < 16; i++) {
+        for (const li in roh) if (B[li] && li !== 'kohle' && li !== 'wasser') { const W = roh[li], [n] = verteilen(B[li], W.map(w => Math.min(F[w], (wer[w] || []).reduce((a, k) => a + will(k, w), 0)))); W.forEach((w, j) => { A[w] = n[j]; }); }
+        for (const w in wer) { const S = WAREN[w].roh ? A[w] || 0 : P[w] || 0, q = wer[w], wunsch = q.map(k => will(k, w)), [n, rest] = verteilen(S, wunsch); q.forEach((k, j) => { G[k][w] = (n[j] + rest) / REZEPTE[k].e[w]; }); }
+        for (const k of an) { P[k] = C[k]; for (const w in G[k]) P[k] = Math.min(P[k], G[k][w]); }
+      }
+      bed = 0; for (const k of an) bed += dampfBedarf(k) * lk(k) * Math.pow(mt(k), .75) * Math.min(1, C[k] ? P[k] / C[k] : 0);
+      const z = Math.max(V.minDruck / 100, bed > 0 ? Math.min(1, da / bed) : 1); if (Math.abs(z - pf) < .002) break; pf = (pf + z) / 2;
+    }
+    // Wert: was nicht weiterverarbeitet wird, geht in den Verkauf, das Wertvollste zuerst mit der Handelsbahn
+    let wert = 0, frei = B.handel || 0; for (const w of WERT) if (P[w]) { const u = Math.max(0, P[w] - (wer[w] || []).reduce((a, k) => a + P[k] * REZEPTE[k].e[w], 0)), h = faehrtMit(w) ? Math.min(u, frei) : 0; frei -= h; wert += (u + h * V.handelPlus / 100) * preis(w); }
+    return { F, B, A, C, P, G, eng, pf, da, bed, wert, an, roh };
+  }
+  // Kurz ausprobieren, was eine Stufe mehr bringt
+  function mitStufe(key, f) { const [a, b, c] = key.split('.'), o = a === 'st' ? s.st[b] : a === 'li' ? s.li[b] : null, k = c === 'zug' ? 'zuege' : c; o[k]++; const n = f(); o[k]--; return n; }
+  function besterAusbau(id, R) {
+    const [a, b] = id.split('.'); if (a !== 'st' && a !== 'li') return id; if (a === 'st' && R.eng[b]) return id + '.bunker';
+    const f = a === 'st' ? () => foerder(b) : () => bahnLeistung(b), v = f(); let best = null, bw = 0;
+    for (const x of a === 'st' ? ['leute', 'bohrer'] : ['lok', 'wag', 'gr', 'lade', 'zug']) { const k = id + '.' + x, u = ausbau(k); if (u.fertig || (u.dmax !== undefined && u.l >= u.dmax)) continue; let kr = u.kr; for (const w in u.w) kr += u.w[w] * preis(w); const g = (mitStufe(k, f) - v) / kr; if (g > bw) { bw = g; best = k; } }
+    return best || id + (a === 'st' ? '.bohrer' : '.lok');
+  }
+  const stName = id => { const [a, b] = id.split('.'); return a === 'st' ? STOLLEN[b].n : a === 'li' ? LINIEN[b].n : a === 'of' ? OEFEN[b].n : a === 'ge' ? GEBAEUDE[b].n : a === 'last' ? ortName(b) + (OEFEN[b] ? '' : ': ' + WAREN[b].n) : 'Kesselhaus'; };
+  const stGrund = (id, R) => { const [a, b] = id.split('.'); return a === 'st' ? (R.eng[b] ? 'Der Bunker ist voll, bevor der nächste Zug kommt' : 'Fördert zu wenig') : a === 'li' ? (b === 'handel' ? 'Nimmt nicht die ganze Ware mit' : 'Die Bahn schafft nicht mehr') : a === 'of' ? 'Der Ofen ist zu langsam' : a === 'ge' ? 'Das Werk ist zu langsam' : a === 'last' ? `Der Regler steht auf ${Math.round(last(b) * 100)} %` : `Zu wenig Dampf, die Fabriken laufen mit ${Math.round(R.pf * 100)} %`; };
+  // Woran liegt es, dass eine Ware nicht mehr wird? Folgt immer der knappsten Zutat
+  function wurzel(k, R) {
+    for (let i = 0; i < 9; i++) {
+      if (!R.C[k]) return reFrei(k) ? 'last.' + k : ''; let v = 1, w = ''; for (const x in R.G[k]) { const q = R.G[k][x] / R.C[k]; if (q < v - 1e-6) { v = q; w = x; } }
+      if (!w || v > .97) return R.pf < .97 ? 'kessel' : last(k) < 1 ? 'last.' + k : OEFEN[k] ? 'of.' + k : 'ge.' + REZEPTE[k].g;
+      if (WAREN[w].roh) { const x = Object.keys(STOLLEN).find(x => STOLLEN[x].w === w), li = liVon(x); return R.A[w] >= (R.F[w] || 0) * .97 ? 'st.' + x : 'li.' + li; }
+      k = w;
+    } return ''; }
+  function ketten() {
+    const R = fluss(), ids = []; for (const x in STOLLEN) if (stFrei(x)) ids.push('st.' + x); for (const k in LINIEN) if (liFrei(k) && k !== 'stadt') ids.push('li.' + k);
+    for (const k in OEFEN) if (R.C[k]) ids.push('of.' + k); for (const g in GEBAEUDE) if (g !== 'schmelz' && geFrei(g)) ids.push('ge.' + g); if (liFrei('kohle')) ids.push('kessel'); for (const k of RK) if (reFrei(k) && s.re[k].aktiv && last(k) < 1) ids.push('last.' + k);
+    let H = ids.map(id => ({ id, plus: fluss({ [id]: 1.25 }).wert - R.wert })).filter(x => x.plus > Math.max(.05, R.wert * .01)).sort((a, b) => b.plus - a.plus);
+    H = H.filter(x => !(x.id.startsWith('of.') && H.some(y => y.id === 'last.' + x.id.slice(3))));   // erst den Regler hochstellen, das kostet nichts
+    if (!H.length) H = [...new Set(R.an.map(k => wurzel(k, R)))].filter(Boolean).slice(0, 3).map(id => ({ id, plus: 0 }));
+    R.haken = H.slice(0, 3).map(x => ({ ...x, n: stName(x.id), grund: stGrund(x.id, R), key: besterAusbau(x.id, R) })); return R;
   }
 
   /* ---------- Erfahrung ---------- */
@@ -365,7 +428,10 @@ const Spiel = (() => {
   /* ---------- Laden und Sichern ---------- */
   function laden(o) { const n = neu(); if (o && o.v) {
       for (const k in n) if (o[k] !== undefined) n[k] = (typeof n[k] === 'object' && !Array.isArray(n[k]) && ['st', 'li', 're'].includes(k)) ? Object.fromEntries(Object.keys(n[k]).map(x => [x, { ...n[k][x], ...(o[k][x] || {}) }])) : (['ge', 'stat'].includes(k) ? { ...n[k], ...o[k] } : o[k]);
-      n.last = { ...neu().last, ...n.last };
+      // bis 1.2.5: ein Ausbau und ein Regler für die ganze Fabrik
+      if (!o.of) for (const k in n.of) n.of[k] = n.ge.schmelz || 0; else n.of = { ...neu().of, ...o.of };
+      { const l = o.last || {}; n.last = Object.fromEntries(Object.keys(REZEPTE).map(k => [k, (o.of ? l[k] : l[REZEPTE[k].g]) ?? 100])); }
+      n.pins = [...new Set(n.pins.map(p => p === 'ge.schmelz' ? 'of.eisenbarren' : p))];
       n.stadt = { ...neu().stadt, ...n.stadt };
       n.pins = n.pins.filter(p => { const [a, b] = p.split('.'); return a !== 'fo' || FORSCHUNG[b]; }); n.details = Math.min(n.details, DETAILS.length); n.laufend = n.laufend.filter(x => FORSCHUNG[x.id]);
       for (const k in n.li) while (n.li[k].ladung.length < n.li[k].zuege) n.li[k].ladung.push({}); }
@@ -383,7 +449,7 @@ const Spiel = (() => {
   function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
     return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
 
-  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, dampfVoll, dampfVon, dampfSumme, dampfDa, anDampf, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, dampfVoll, dampfVon, dampfRe, ortName, fluss, ketten, wurzel, besterAusbau, stName, stGrund, dampfSumme, dampfDa, anDampf, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
     set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
     werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
 })();
