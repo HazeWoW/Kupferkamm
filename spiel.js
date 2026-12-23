@@ -7,7 +7,7 @@ const Spiel = (() => {
   const einnahmen = []; let einPuffer = 0, einZeit = 0;
 
   const neu = () => ({
-    v: 1, kr: 15, lager: { eisenbarren: 6 }, reserve: {}, pins: [], kessel: 0, lagerLvl: 0, fo: {}, laufend: [], details: 0, handel: {}, rampe: {},
+    v: 1, kr: 15, lager: { eisenbarren: 6 }, reserve: {}, pins: [], kessel: 0, lagerLvl: 0, fo: {}, laufend: [], spar: {}, details: 0, handel: {}, rampe: {},
     stadt: { haus: 0, strasse: 0, markt: 0, rathaus: 0 }, auto: [],
     st: Object.fromEntries(Object.keys(STOLLEN).map(k => [k, { leute: 1, bohrer: 0, bunker: 0, ep: 0, lvl: 1, vorrat: 0 }])),
     li: Object.fromEntries(Object.keys(LINIEN).map(k => [k, { lok: 0, wag: 2, gr: 0, lade: 0, zuege: 1, phase: 0, ladung: [{}], ep: 0, lvl: 1, fahrten: 0 }])),
@@ -133,7 +133,7 @@ const Spiel = (() => {
     if (t === 'ge') s.ge[b]++;
     if (t === 'of') { s.of[b]++; s.ge.schmelz = Math.max(...Object.values(s.of)); }   // das Gebäude sieht aus wie sein bester Ofen
     if (t === 'stadt') s.stadt[b]++;
-    if (t === 'auto') s.auto.push({ aufgabe: '', rest: 0, uhr: 0, lvl: 1, ep: 0, n: 0, zuletzt: '' });
+    if (t === 'auto') s.auto.push({ aufgabe: '', nur: true, rest: 0, uhr: 0, lvl: 1, ep: 0, n: 0, zuletzt: '' });
     if (t === 'kessel') s.kessel++;
     if (t === 'lager') s.lagerLvl++;
     if (t === 'fo') { const d = foDauer(b); s.laufend.push({ id: b, rest: d, dauer: d }); }
@@ -146,6 +146,8 @@ const Spiel = (() => {
   function pin(key) { const i = s.pins.indexOf(key); if (i >= 0) s.pins.splice(i, 1); else s.pins.push(key); }
   function vorgemerkt(w) { let n = 0; for (const p of s.pins) { const a = ausbau(p); if (!a.fertig) n += a.w[w] || 0; } return n; }
   
+  // Was die Fabriken liegen lassen müssen: Vorgemerktes und das Ziel der Automaten, die Engpässe beheben
+  const halten = w => vorgemerkt(w) + (s.spar[w] || 0);
   const ruecklage = (w, pn = vorgemerkt(w)) => Math.min(kap(), Math.max(Math.floor(kap() * (s.reserve[w] ?? .1)), pn + (autoBed[w] || 0)));
 
   /* ---------- Handelsbahn: Überschuss wartet auf der Rampe, wertvolle Ware zuerst ---------- */
@@ -163,7 +165,7 @@ const Spiel = (() => {
   function vorschau(an) {
     if (!an) { if (!echt) return; s = echt; echt = null; melden = merk.m; einnahmen.splice(0, 99, ...merk.e); einPuffer = merk.p; return; }
     if (echt) return; echt = s; merk = { m: melden, e: einnahmen.slice(), p: einPuffer }; melden = () => {};
-    s = neu(); for (const k in FORSCHUNG) s.fo[k] = FORSCHUNG[k].r || 1; s.details = DETAILS.length; for (const k in STADT) s.stadt[k] = STADT[k].max; s.auto = Array.from({ length: V.autoMax }, () => ({ aufgabe: '', rest: 0, uhr: 0, lvl: 50, ep: 0, n: 0, zuletzt: '' })); s.kessel = s.lagerLvl = 40; s.kr = 1e9;
+    s = neu(); for (const k in FORSCHUNG) s.fo[k] = FORSCHUNG[k].r || 1; s.details = DETAILS.length; for (const k in STADT) s.stadt[k] = STADT[k].max; s.auto = Array.from({ length: V.autoMax }, () => ({ aufgabe: '', nur: true, rest: 0, uhr: 0, lvl: 50, ep: 0, n: 0, zuletzt: '' })); s.kessel = s.lagerLvl = 40; s.kr = 1e9;
     for (const k in s.st) Object.assign(s.st[k], { leute: 12, bohrer: 45, bunker: 20, lvl: 60 }); for (const k in s.ge) s.ge[k] = 80; for (const k in s.of) s.of[k] = 80;
     for (const k in s.li) Object.assign(s.li[k], { lok: 28, wag: k === 'gipfel' ? 8 : 12, gr: 8, lade: 6, zuege: 3, ladung: [{}, {}, {}], lvl: 60, phase: .1 });
     for (const w in WAREN) s.lager[w] = kap() * .8; for (let i = 0; i < 400; i++) tick(1);
@@ -171,11 +173,11 @@ const Spiel = (() => {
   function verkaufen(w, n) { n = Math.min(n, menge(w)); if (n <= 0) return 0; const k = n * preis(w); s.lager[w] -= n; gutschrift(k); return k; }
 
   /* ---------- Automaten ---------- */
-  let autoBed = {}, simUhr = 0, bedUhr = 0, offen = true, autoLog = {};
+  let autoBed = {}, engBed = {}, simUhr = 0, bedUhr = 0, offen = true, autoLog = {};
   const autoTakt = a => V.autoStart * Math.pow(V.autoEnde / V.autoStart, Math.min(1, (a.lvl - 1) / 49)) * 60 / (offen ? Math.max(.05, 1 - V.autoOffen / 100) : 1);
   const autoEp = l => 3 + 1.2 * l;
   function aufgaben() {
-    const r = [['', 'Keine Aufgabe'], ['berg', 'Bergwerk ausbauen']];
+    const r = [['', 'Keine Aufgabe'], ['eng', 'Engpässe beheben, im ganzen Betrieb'], ['berg', 'Bergwerk ausbauen']];
     for (const k in LINIEN) if (liFrei(k)) r.push(['li.' + k, LINIEN[k].n + ' ausbauen']);
     for (const k in GEBAEUDE) if (geFrei(k)) { r.push(['ge.' + k, k === 'schmelz' ? 'Schmelzhütte: alle Öfen ausbauen' : GEBAEUDE[k].n + ' ausbauen']); if (k === 'schmelz') for (const o in OEFEN) if (reFrei(o)) r.push(['of.' + o, OEFEN[o].n + ' ausbauen']); }
     if (liFrei('kohle')) r.push(['kessel', 'Kessel ausbauen, wenn Dampf fehlt']);
@@ -191,9 +193,30 @@ const Spiel = (() => {
     if (a === 'fo') return s.pins.filter(p => p.startsWith('fo.'));
     return a ? [a] : [];
   }
+  // Wo es laut Ketten hakt, das Lohnendste zuerst. Wird nicht jedes Mal neu gerechnet, das kostet Zeit. Regler stellt nur der Spieler
+  let engM = null;
+  function engpaesse() { if (!engM || simUhr - engM.t >= (offen ? 30 : 600) || (engM.neu && simUhr - engM.t >= (offen ? 5 : 120))) engM = { t: simUhr, neu: false, L: ketten().alle.filter(x => !x.id.startsWith('last.')).map(x => { const a = ausbau(x.key); let kr = a.kr; for (const w in a.w) kr += a.w[w] * preis(w); return [x.key, x.plus / kr]; }).sort((a, b) => b[1] - a[1]) }; return engM.L; }
+  // Aufgaben, bei denen „Nur wenn nötig“ etwas bewirkt. Kessel und Forschung prüfen schon selbst, Lager, Stadt und Stadtbahn rechnen die Ketten nicht mit
+  const kannNur = a => /^(berg$|ge\.|of\.|li\.(?!stadt))/.test(a);
+  function engSuche(A) {
+    const darf = A.aufgabe === 'eng' ? null : autoKeys(A.aufgabe), E = engpaesse().filter(k => !darf || darf.includes(k[0])), alt = E.find(k => k[0] === A.ziel), K = E.map(k => k[0]); let ziel = null, sperre = '';
+    const pn = {}; for (const p of s.pins) { const a = ausbau(p); if (!a.fertig) for (const w in a.w) pn[w] = (pn[w] || 0) + a.w[w]; }
+    if (alt && alt[1] >= E[0][1] * .5) { K.splice(K.indexOf(alt[0]), 1); K.unshift(alt[0]); }   // beim Ziel bleiben, solange es sich ähnlich lohnt
+    for (let key of K) {
+      let gr = grund(key); if (gr.startsWith('Lager zu klein')) { if (darf) { sperre = sperre || gr; continue; } key = 'lager'; gr = grund(key); }
+      if (gr && !gr.startsWith('Es fehlen')) { sperre = sperre || gr; continue; }
+      const a = ausbau(key), eigen = s.pins.includes(key), f = [], x = { key, kr: a.kr, w: a.w, f };
+      // Weniger Wichtiges darf nur kaufen, was dem ersten Ziel nichts wegnimmt
+      if (s.kr - a.kr < A.rest + (ziel ? ziel.kr : 0)) f.push('Kronen');
+      for (const w in a.w) if (menge(w) - Math.max(0, (pn[w] || 0) - (eigen ? a.w[w] : 0)) - (ziel ? ziel.w[w] || 0 : 0) < a.w[w]) f.push(WAREN[w].n);
+      if (!f.length) return { key, ziel: ziel || x }; if (!ziel) ziel = x;
+    }
+    return ziel ? { ziel, warum: 'Es fehlen ' + ziel.f.join(', ') } : { warum: sperre || (darf && !darf.length ? 'Hier gibt es nichts zu tun' : 'Hier hakt gerade nichts') };
+  }
   // Sucht den günstigsten Ausbau. key = kann jetzt gekauft werden, ziel = darauf wird gespart, warum = Text fürs Menü
   function autoSuche(A) {
     if (!A.aufgabe) return { warum: 'Wartet auf eine Aufgabe' };
+    if (A.aufgabe === 'eng' || (A.nur && kannNur(A.aufgabe))) return engSuche(A);
     if (A.aufgabe === 'kessel' && druck.wert >= .995 && dampfSumme(dampfVoll) <= dampfDa()) return { warum: 'Der Dampf reicht für alle Fabriken bei 100 %' };
     const pn = {}; for (const p of s.pins) { const a = ausbau(p); if (!a.fertig) for (const w in a.w) pn[w] = (pn[w] || 0) + a.w[w]; }
     let best = null, erst = null, sperre = ''; const keys = autoKeys(A.aufgabe);
@@ -209,15 +232,17 @@ const Spiel = (() => {
     return erst ? { ziel: erst, warum: 'Es fehlen ' + erst.f.join(', ') } : { warum: sperre || 'Alles ausgebaut' };
   }
   function automaten(dt) {
-    simUhr += dt; if (!s.auto.length || !rang('w_auto')) { autoBed = {}; return; }
+    simUhr += dt; if (!s.auto.length || !rang('w_auto')) { autoBed = {}; engBed = {}; s.spar = {}; return; }
     for (const A of s.auto) {
       if (!A.aufgabe) { A.uhr = 0; A.warum = 'Wartet auf eine Aufgabe'; continue; }
       A.uhr = Math.min(1, A.uhr + dt / autoTakt(A)); if (A.uhr < 1) { continue; } if (simUhr < (A.pr || 0) && A.pr - simUhr < 60) continue;
-      const x = autoSuche(A); A.pr = simUhr + 5; A.warum = x.warum || '';
-      if (x.key && !kaufen(x.key)) { A.uhr = 0; A.pr = 0; A.n++; A.zuletzt = x.key; autoLog[x.key] = (autoLog[x.key] || 0) + 1; A.ep += V.epFaktor; while (A.ep >= autoEp(A.lvl)) { A.ep -= autoEp(A.lvl); A.lvl++; } bedUhr = 0; }
+      const x = autoSuche(A); A.pr = simUhr + 5; A.warum = x.warum || ''; A.ziel = x.ziel ? x.ziel.key : '';
+      if (x.key && !kaufen(x.key)) { A.uhr = 0; A.pr = 0; A.n++; A.zuletzt = x.key; A.ziel = ''; for (const w in x.ziel.w) if (s.spar[w]) s.spar[w] = Math.max(0, s.spar[w] - (x.key === x.ziel.key ? x.ziel.w[w] : 0)); if (engM) { engM.L = engM.L.filter(k => k[0] !== x.key); engM.neu = true; } autoLog[x.key] = (autoLog[x.key] || 0) + 1; A.ep += V.epFaktor; while (A.ep >= autoEp(A.lvl)) { A.ep -= autoEp(A.lvl); A.lvl++; } bedUhr = 0; }
     }
     // Material für das nächste Ziel soll die Fabrik nicht vorher verkaufen
-    if ((bedUhr -= dt) <= 0) { bedUhr = 30; autoBed = {}; for (const A of s.auto) { const x = autoSuche(A).ziel; if (x && !s.pins.includes(x.key)) for (const w in x.w) autoBed[w] = (autoBed[w] || 0) + x.w[w]; } }
+    if ((bedUhr -= dt) <= 0) { bedUhr = 30; autoBed = {}; engBed = {}; const gr = {}, da = new Set(); for (const A of s.auto) { const x = autoSuche(A).ziel; A.ziel = x ? x.key : ''; if (x && !s.pins.includes(x.key) && !da.has(x.key) && da.add(x.key)) for (const w in x.w) { autoBed[w] = (autoBed[w] || 0) + x.w[w]; if (A.aufgabe === 'eng' || (A.nur && kannNur(A.aufgabe))) { engBed[w] = (engBed[w] || 0) + x.w[w]; gr[w] = Math.max(gr[w] || 0, x.w[w]); } } }
+      for (const w in engBed) engBed[w] = Math.min(engBed[w], Math.max(gr[w], kap() / 2));
+      for (const w in s.spar) if (!engBed[w]) delete s.spar[w]; else s.spar[w] = Math.min(s.spar[w], engBed[w]); }
   }
 
   /* ---------- Engpass: was fährt eine Bahn wirklich, und was bremst sie ---------- */
@@ -247,9 +272,9 @@ const Spiel = (() => {
   function fertigung(k) {
     let n = mess.jetzt[k] || 0, t = mess.zeit; for (const [z, o] of mess.b) { n += o[k] || 0; t += z; }
     const soll = fabrikTempo(k) / rezZeit(k) * 60, ist = t > 0 ? Math.min(soll, n / t * 60) : 0, r = s.re[k]; let reicht = Infinity;
-    for (const w in REZEPTE[k].e) reicht = Math.min(reicht, (Math.max(0, menge(w) - vorgemerkt(w)) + (r.bank[w] || 0)) / REZEPTE[k].e[w]);
+    for (const w in REZEPTE[k].e) reicht = Math.min(reicht, (Math.max(0, menge(w) - halten(w)) + (r.bank[w] || 0)) / REZEPTE[k].e[w]);
     const kn = mess.knapp[k]; let knapp = ''; if (laeuft(k) && ist < soll * last(k) * .95) knapp = r.fehlt ? WAREN[r.fehlt].n : druck.wert < .995 ? 'Dampf' : kn && simUhr - kn[1] < 60 ? WAREN[kn[0]].n : '';
-    return { ist, soll, reicht: Math.floor(reicht + 1e-6), knapp, last: Math.round(last(k) * 100), sperre: r.fehlt && vorgemerkt(r.fehlt) > 0 };
+    return { ist, soll, reicht: Math.floor(reicht + 1e-6), knapp, last: Math.round(last(k) * 100), sperre: r.fehlt && halten(r.fehlt) > 0 };
   }
 
   /* ---------- Ketten: was fließt im Dauerbetrieb, und wo hakt es (alles je Minute) ----------
@@ -305,7 +330,8 @@ const Spiel = (() => {
     let H = ids.map(id => ({ id, plus: fluss({ [id]: 1.25 }).wert - R.wert })).filter(x => x.plus > Math.max(.05, R.wert * .01)).sort((a, b) => b.plus - a.plus);
     H = H.filter(x => !(x.id.startsWith('of.') && H.some(y => y.id === 'last.' + x.id.slice(3))));   // erst den Regler hochstellen, das kostet nichts
     if (!H.length) H = [...new Set(R.an.map(k => wurzel(k, R)))].filter(Boolean).slice(0, 3).map(id => ({ id, plus: 0 }));
-    R.haken = H.slice(0, 3).map(x => ({ ...x, n: stName(x.id), grund: stGrund(x.id, R), key: besterAusbau(x.id, R) })); return R;
+    H = H.filter(x => !(x.id.startsWith('ge.') && R.an.every(k => REZEPTE[k].g !== x.id.slice(3) || last(k) < 1)));   // alle Waren gedrosselt: der Regler ist schuld, nicht das Werk
+    R.alle = H.map(x => ({ ...x, n: stName(x.id), grund: stGrund(x.id, R), key: besterAusbau(x.id, R) })); R.haken = R.alle.slice(0, 3); return R;
   }
 
   /* ---------- Erfahrung ---------- */
@@ -323,7 +349,7 @@ const Spiel = (() => {
   const merkeLadung = (L, n) => { L.letzteL = [...(L.letzteL || []), Math.round(n)].slice(-4); };
   let detailUhr = 0;
   function tick(dt) {
-    const K = kap(), pn = {}; if (s.pins.length) for (const w in WAREN) pn[w] = vorgemerkt(w);
+    const K = kap(), pn = {}; if (s.pins.length || Object.keys(s.spar).length) for (const w in WAREN) pn[w] = halten(w);
     for (const k in STOLLEN) if (stFrei(k)) { const a = s.st[k], n = Math.max(0, Math.min(foerder(k) * dt, bunkerKap(k) - a.vorrat)); a.vorrat += n; a.steht = n < 1e-9; s.stat.erz += n; ep(a, n * 2, STOLLEN[k].n); }
     // Bahnen
     for (const k in LINIEN) if (liFrei(k)) {
@@ -389,14 +415,14 @@ const Spiel = (() => {
       r.an = n >= 1; r.tag = (r.tag ?? 1) + ((r.an ? 1 : 0) - (r.tag ?? 1)) * (1 - Math.exp(-dt / 20)); if (!r.an) { mess.knapp[k] = [r.fehlt, simUhr]; continue; } const p0 = r.p;
       r.p += dt * pf * last(k) * fabrikTempo(k) / rezZeit(k);
       const m = Math.min(Math.floor(r.p), n, Math.max(0, Math.floor(K - menge(k))));
-      if (m > 0) { for (const w in d.e) r.bank[w] = Math.max(0, r.bank[w] - m * d.e[w]); s.lager[k] = menge(k) + m; r.p = Math.min(r.p - m, 1); r.n += m; s.stat.gebaut += m; ep(r, m * d.t, WAREN[k].n + '-Fertigung'); }
+      if (m > 0) { for (const w in d.e) r.bank[w] = Math.max(0, r.bank[w] - m * d.e[w]); s.lager[k] = menge(k) + m; if (engBed[k]) s.spar[k] = Math.min(engBed[k], (s.spar[k] || 0) + m * V.autoSpar / 100); r.p = Math.min(r.p - m, 1); r.n += m; s.stat.gebaut += m; ep(r, m * d.t, WAREN[k].n + '-Fertigung'); }
       else r.p = Math.min(r.p, 1);
       mess.jetzt[k] = (mess.jetzt[k] || 0) + Math.max(0, m + r.p - p0);
     }
     mess.zeit += dt; if (mess.zeit >= 5) { mess.b.push([mess.zeit, mess.jetzt]); if (mess.b.length > 11) mess.b.shift(); mess.jetzt = {}; mess.zeit = 0; }
     automaten(dt);
     // Verkauf ab Werk: alles über der Rücklage
-    for (const w of WERT) if (menge(w) > 0) { const u = Math.floor(menge(w) - ruecklage(w, pn[w] || 0)); if (u > 0) { if (faehrtMit(w)) aufRampe(w, u); else verkaufen(w, u); } }
+    for (const w of WERT) if (menge(w) > 0) { const u = Math.floor(menge(w) - ruecklage(w, Math.max(0, (pn[w] || 0) - (s.spar[w] || 0)))); if (u > 0) { if (faehrtMit(w)) aufRampe(w, u); else verkaufen(w, u); } }
     // Forschung
     for (const x of s.laufend) x.rest -= dt;
     forschungFertig();
@@ -431,6 +457,7 @@ const Spiel = (() => {
       // bis 1.2.5: ein Ausbau und ein Regler für die ganze Fabrik
       if (!o.of) for (const k in n.of) n.of[k] = n.ge.schmelz || 0; else n.of = { ...neu().of, ...o.of };
       { const l = o.last || {}; n.last = Object.fromEntries(Object.keys(REZEPTE).map(k => [k, (o.of ? l[k] : l[REZEPTE[k].g]) ?? 100])); }
+      for (const A of n.auto || []) if (A.nur === undefined) A.nur = true;
       n.pins = [...new Set(n.pins.map(p => p === 'ge.schmelz' ? 'of.eisenbarren' : p))];
       n.stadt = { ...neu().stadt, ...n.stadt };
       n.pins = n.pins.filter(p => { const [a, b] = p.split('.'); return a !== 'fo' || FORSCHUNG[b]; }); n.details = Math.min(n.details, DETAILS.length); n.laufend = n.laufend.filter(x => FORSCHUNG[x.id]);
@@ -449,7 +476,7 @@ const Spiel = (() => {
   function zeit(x) { x = Math.max(0, Math.ceil(x)); const d = Math.floor(x / 86400), h = Math.floor(x % 86400 / 3600), m = Math.floor(x % 3600 / 60), c = x % 60;
     return d ? d + ' T ' + h + ' Std' : h ? h + ' Std ' + m + ' Min' : m ? m + ' Min' + (m < 10 && c ? ' ' + c + ' s' : '') : c + ' s'; }
 
-  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, dampfVoll, dampfVon, dampfRe, ortName, fluss, ketten, wurzel, besterAusbau, stName, stGrund, dampfSumme, dampfDa, anDampf, engpass, bunkerGrund, kapVon, aufgaben, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
+  return { get s() { return s; }, get echt() { return echt || s; }, get demo() { return !!echt; }, vorschau, liVon, stadtBonus, dampfVoll, dampfVon, dampfRe, ortName, fluss, ketten, wurzel, besterAusbau, stName, stGrund, dampfSumme, dampfDa, anDampf, engpass, bunkerGrund, kapVon, aufgaben, kannNur, autoTakt, autoEp, fertigung, faehrtMit, rampeKap, rampeVoll, get V() { return V; }, druck, neu, laden, tick, nachholen, ausbau, grund, kaufen, pin, vorgemerkt, halten, ruecklage, verkaufen, foerder, bunkerKap, zugKap, tempo, ladezeit, fahrplan, bahnLeistung, fabrikTempo, dampfBedarf, kesselDampf, plaetze, fortschritt, rang, stFrei, liFrei, geFrei, reFrei, wareFrei, menge, kap, preis, rezZeit, foDauer, epBedarf, proMinute, zahl, zeit, maxWag,
     set melden(f) { melden = f; }, set laenge(l) { LAENGE = l; },
     werte(v) { V = { ...STANDARD, ...(v.werte || {}) }; vPreis = v.preis || {}; vZeit = v.zeit || {}; vFo = v.fo || {}; } };
 })();

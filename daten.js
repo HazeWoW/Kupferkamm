@@ -1,6 +1,6 @@
 'use strict';
 /* Kupferkamm – Grunddaten */
-const VERSION = '1.2.7';
+const VERSION = '1.2.8';
 
 /* ===================== HIER ANPASSEN =====================
    Nur Startwerte. Im Spiel änderst du alles unter
@@ -23,6 +23,7 @@ const STANDARD = {
   autoStart: 10,         // Automaten: Minuten je Einkauf auf Stufe 1
   autoEnde: 1,           // Automaten: Minuten je Einkauf ab Stufe 50
   autoOffen: 50,         // Automaten: um so viel Prozent langsamer, wenn das Spiel offen ist
+  autoSpar: 40,          // Automaten: höchstens so viel Prozent der Fertigung legen sie für ihr Ziel beiseite
   autoMax: 6,            // so viele Automaten höchstens
   stadtMin: 5,           // Stadtbahn: Bonus am Anfang in Prozent
   stadtMax: 25,          // Stadtbahn: Bonus voll ausgebaut in Prozent
@@ -36,7 +37,7 @@ const STANDARD_INFO = [
   ['Wirtschaft', [['preisFaktor','Verkaufspreise ×'],['kostenFaktor','Kosten ×'],['handelPlus','Aufschlag Handelsbahn (%)'],['lagerBasis','Lagerplatz am Anfang'],['haldeZuege','Erzhalde (volle Züge)'],['epFaktor','Erfahrung ×']]],
   ['Tempo', [['foerderFaktor','Förderung ×'],['fabrikFaktor','Fabriken ×'],['bahnFaktor','Bahnen ×'],['forschungFaktor','Forschungsdauer ×']]],
   ['Dampf', [['minDruck','Mindesttempo ohne Dampf (%)'],['handDampf','Dampf ohne Kohle']]],
-  ['Automaten', [['autoStart','Minuten je Einkauf, Erfahrung 1'],['autoEnde','Minuten je Einkauf, Erfahrung 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoMax','Automaten höchstens']]],
+  ['Automaten', [['autoStart','Minuten je Einkauf, Erfahrung 1'],['autoEnde','Minuten je Einkauf, Erfahrung 50'],['autoOffen','Langsamer bei offenem Spiel (%)'],['autoSpar','Fürs Ziel beiseitelegen, höchstens (% der Fertigung)'],['autoMax','Automaten höchstens']]],
   ['Stadt und Tal', [['stadtMin','Stadtbahn-Bonus am Anfang (%)'],['stadtMax','Stadtbahn-Bonus höchstens (%)'],['maxLeute','Leute im Tal höchstens']]],
   ['Offline', [['offlineStd','Höchstens (Stunden)'],['offlineProzent','Ertrag (%)']]],
   ['Tag und Nacht', [['tagAb','Hell ab (Uhr)'],['nachtAb','Dunkel ab (Uhr)']]]
